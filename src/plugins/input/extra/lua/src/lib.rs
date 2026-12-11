@@ -44,7 +44,6 @@ impl FromLua for LRGB {
 #[derive(Deserialize, Debug)]
 struct Effect {
     name: String,
-    duration: u64,
 }
 
 #[derive(Deserialize, Debug)]
@@ -65,7 +64,6 @@ struct LuaExtraInput {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     config: Config,
-    current_effect_index: u32,
 }
 
 impl std::fmt::Display for LuaExtraInput {
@@ -89,7 +87,6 @@ impl LuaExtraInput {
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
             config,
-            current_effect_index: 0,
         };
 
         Ok(Box::new(plugin))

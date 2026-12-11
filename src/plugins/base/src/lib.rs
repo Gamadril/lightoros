@@ -157,25 +157,6 @@ impl LoggerTrait for Logger {
 }
 
 #[macro_export]
-macro_rules! get_u32 {
-    ($vec: expr, $offset: expr) => {{
-        let result = u32::from($vec[$offset]) << 24
-            | u32::from($vec[1 + $offset]) << 16
-            | u32::from($vec[2 + $offset]) << 8
-            | u32::from($vec[3 + $offset]);
-        result
-    }};
-}
-
-#[macro_export]
-macro_rules! get_u16 {
-    ($vec: expr, $offset: expr) => {{
-        let result = u16::from($vec[$offset]) << 8 | u16::from($vec[1 + $offset]);
-        result
-    }};
-}
-
-#[macro_export]
 macro_rules! plugin_err {
     ($($arg:tt)*) => {
         Err(PluginError::new(format!($($arg)*)))
@@ -225,32 +206,6 @@ macro_rules! plugin_config_or_return {
             Err(err) => return plugin_err!("Error deserializing configuration: {}", err),
         };
         config
-    }};
-}
-
-#[macro_export]
-macro_rules! print_image {
-    ($data: expr, $width: expr, $height: expr, $name: expr) => {{
-        let path = $name.to_owned();
-        let p = Path::new(&path);
-        if !p.exists() {
-            let size = $width as usize * $height as usize;
-            let mut buffer: Vec<u8> = Vec::with_capacity(size * 3);
-            for i in 0..size {
-                let pixel: &RGB = &$data[i];
-                buffer.push(pixel.r);
-                buffer.push(pixel.g);
-                buffer.push(pixel.b);
-            }
-            image::save_buffer(
-                path,
-                buffer.as_ref(),
-                $width as u32,
-                $height as u32,
-                image::ColorType::Rgb8,
-            )
-            .unwrap();
-        }
     }};
 }
 
