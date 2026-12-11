@@ -33,9 +33,3 @@ pub(crate) struct InputEvent {
     pub priority: u8,
     pub data: Arc<Frame>,
 }
-
-impl InputEvent {
-    pub fn create(data: Arc<Frame>, priority: u8) -> InputEvent {
-        InputEvent { data, priority }
-    }
-}

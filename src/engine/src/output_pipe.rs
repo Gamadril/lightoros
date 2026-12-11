@@ -1,26 +1,25 @@
 use lightoros_plugin_base::output::PluginOutputTrait;
 use lightoros_plugin_base::transform::PluginTransformTrait;
-use std::thread::JoinHandle;
 
 use super::registry::*;
 use super::*;
 
+/// Transformations followed by an output plugin, runs in its own thread and gets frames from the engine.
 pub(crate) struct OutputPipe {
-    description: OutputPipeDescription,
-    channel: Option<Receiver<Arc<Frame>>>,
-    output: Option<Plugin<dyn PluginOutputTrait>>,
-    transformations: Option<Vec<Plugin<dyn PluginTransformTrait>>>,
-    handle: Option<JoinHandle<()>>,
+    name: String,
+    receiver: Receiver<Arc<Frame>>,
+    output: Plugin<dyn PluginOutputTrait>,
+    transformations: Vec<Plugin<dyn PluginTransformTrait>>,
 }
 
 impl OutputPipe {
     /// Last member is the output plugin, the ones before are transformations.
     pub fn create(
         description: OutputPipeDescription,
-        channel: Receiver<Arc<Frame>>,
+        receiver: Receiver<Arc<Frame>>,
         registry: &Registry,
-    ) -> Result<OutputPipe, PluginError> {
-        let name = &description.name;
+    ) -> PluginResult<OutputPipe> {
+        let name = description.name;
         let Some((output_member, transform_members)) = description.members.split_last() else {
             return plugin_err!("Pipe '{}' is empty.", name);
         };
@@ -61,117 +60,47 @@ impl OutputPipe {
         }
 
         Ok(OutputPipe {
-            description,
-            channel: Some(channel),
-            output: Some(output),
-            transformations: Some(transformations),
-            handle: None,
+            name,
+            receiver,
+            output,
+            transformations,
         })
     }
 
-    pub fn start(&mut self) -> Result<(), PluginError> {
-        if self.handle.is_some() {
-            return plugin_err!(
-                "Cannot start output pipe '{}', because it's already running.",
-                self.description.name
-            );
+    pub fn spawn(self) -> PluginResult<JoinHandle<()>> {
+        let name = self.name.clone();
+        spawn(&name, move || self.run())
+    }
+
+    fn run(mut self) {
+        let mut paused_until: Option<Instant> = None;
+        // ends when the engine thread ends and drops the sender
+        while let Ok(frame) = self.receiver.recv() {
+            if paused_until.is_some_and(|until| Instant::now() < until) {
+                continue; // drop frames while paused after an error
+            }
+            paused_until = None;
+            if let Err(err) = self.send(&frame) {
+                eprintln!("[{}] {}. Pausing pipe.", self.name, err);
+                paused_until = Some(Instant::now() + ERROR_BACKOFF);
+            }
         }
+    }
 
-        let channel = self.channel.take().unwrap(); // TODO error handling
-        let mut output = self.output.take().unwrap(); // TODO error handling
-        let transformations = self.transformations.take().unwrap(); // TODO error handling
-        let pipe_name = self.description.name.clone();
-
-        let handle = std::thread::Builder::new()
-            .name(pipe_name.clone())
-            .spawn(move || {
-                loop {
-                    // wait for incoming data from engine thread
-                    let data_in: Arc<Frame> = match channel.recv() {
-                        Ok(data) => data,
-                        Err(error) => {
-                            eprintln!("[{}] Error receiving data: {}", pipe_name, error);
-                            std::thread::sleep(Duration::from_millis(5000));
-                            continue;
-                        }
-                    };
-                    let mut data_ref: &Frame = &data_in;
-
-                    if data_ref.rgb().is_empty() {
-                        // stop command from the engine
-                        break;
-                    }
-
-                    let mut data_out: Frame;
-                    // transform data if necessary
-                    for transformator in &transformations {
-                        data_out = match transformator.transform(data_ref) {
-                            Ok(data) => data,
-                            Err(err) => {
-                                eprintln!(
-                                    "[{}] Failed transforming data in '{}': {}. sleeping",
-                                    pipe_name, transformator, err
-                                );
-                                std::thread::sleep(Duration::from_millis(5000));
-                                continue;
-                            }
-                        };
-                        data_ref = &data_out;
-                    }
-                    let result = output.send(data_ref);
-                    if result.is_err() {
-                        eprintln!(
-                            "[{}] Failes sending data to '{}': {}. sleeping",
-                            pipe_name,
-                            output,
-                            result.err().unwrap()
-                        );
-                        std::thread::sleep(Duration::from_millis(5000));
-                    }
+    fn send(&mut self, frame: &Frame) -> PluginResult<()> {
+        let mut transformed: Option<Frame> = None;
+        for transformation in &self.transformations {
+            let input = transformed.as_ref().unwrap_or(frame);
+            transformed = match transformation.transform(input) {
+                Ok(frame) => Some(frame),
+                Err(err) => {
+                    return plugin_err!("Failed transforming data in '{}': {}", transformation, err);
                 }
-            })
-            .unwrap();
-
-        self.handle = Some(handle);
-
-        Ok(())
-    }
-
-    pub fn stop(&mut self) -> Result<(), PluginError> {
-        if self.handle.is_none() {
-            return plugin_err!(
-                "Cannot stop output pipe '{}', because it's not running.",
-                self.description.name
-            );
+            };
         }
-
-        self.handle
-            .take()
-            .expect("Called stop on non-running thread")
-            .join()
-            .expect("Could not join spawned thread");
-
-        self.handle = None;
-
-        Ok(())
-    }
-}
-
-impl std::fmt::Display for OutputPipe {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let name = &self.description.name;
-        match &self.handle {
-            Some(handle) => {
-                write!(
-                    f,
-                    "[ Name: {}, State: running, ID: {:?} ]",
-                    name,
-                    handle.thread().id(),
-                )
-            }
-            None => {
-                write!(f, "[ Name: {}, State: stopped ]", name)
-            }
+        match self.output.send(transformed.as_ref().unwrap_or(frame)) {
+            Ok(()) => Ok(()),
+            Err(err) => plugin_err!("Failed sending data to '{}': {}", self.output, err),
         }
     }
 }

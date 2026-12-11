@@ -1,39 +1,29 @@
 use std::sync::Arc;
-use std::sync::mpsc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lightoros_plugin_base::*;
 
 use data_types::*;
-use input_pipe::*;
-use output_pipe::*;
+use input_pipe::InputPipe;
+use output_pipe::OutputPipe;
+use registry::Registry;
 
-#[macro_use]
 mod data_types;
 mod input_pipe;
 mod output_pipe;
 mod registry;
 
+/// Pause of a pipe after a plugin error.
+const ERROR_BACKOFF: Duration = Duration::from_secs(5);
+
+/// Runs input pipes, picks the input with the highest priority and feeds its frames to all output pipes.
 pub struct LightorosEngine {
-    //max_input_inactivity_period: u64,
-    //input_threads: Vec<InputThread>,
-    //output_threads: Vec<OutputThread>,
-    // container for the lib references, necessary to prevent the loaded libraries/plugins from being dropped
-    //libs: Vec<Library>,
-    //input_pipe_sender: mpsc::Sender<InputEvent>,
-    //input_pipe_sender: Option<mpsc::Sender<InputEvent>>,
-    //input_pipe_receiver: mpsc::Receiver<InputEvent>,
-    // output plugin channels, main thread will use it to notify output threads about new data
-    //output_pipe_sender_list: Vec<Box<Sender<Arc<lightoros_plugin_base::Frame>>>>,
-    input_pipes: Vec<InputPipe>,
-    //input_pipe_handles: Vec<JoinHandle<()>>,
-    output_pipes: Vec<OutputPipe>,
-    //output_pipe_handles: Vec<JoinHandle<()>>,
-    //engine: Arc<Mutex<Engine>>,
-    engine_sender: Option<Sender<u64>>,
-    handle: Option<JoinHandle<()>>,
+    stop: Arc<AtomicBool>,
+    /// joined in this order on stop: input pipes, engine thread, output pipes
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl Default for LightorosEngine {
@@ -44,187 +34,147 @@ impl Default for LightorosEngine {
 
 impl LightorosEngine {
     pub fn new() -> LightorosEngine {
-        // create a new channel for communications with the threads/pipes
-        // input pipe channel: listen on rx for incoming messages from input pipes.
-        // tx clones are passed to pipe threads which are using them to send data to the receiver
-
         LightorosEngine {
-            //max_input_inactivity_period: 5000,
-            //input_threads: Vec::new(),
-            //output_threads: Vec::new(),
-            //libs: Vec::new(),
-            //input_pipe_sender: input_sender,
-            //input_pipe_sender: None,
-            //input_pipe_receiver: input_receiver,
-            //output_pipe_sender_list: Vec::new(),
-            input_pipes: Vec::new(),
-            //input_pipe_handles: Vec::new(),
-            output_pipes: Vec::new(),
-            //output_pipe_handles: Vec::new(),
-            //engine: Arc::new(Mutex::new(engine)),
-            engine_sender: None,
-            handle: None,
+            stop: Arc::new(AtomicBool::new(false)),
+            threads: Vec::new(),
         }
     }
 
-    pub fn start(&mut self, config_str: String, plugins_path: String) -> Result<(), PluginError> {
-        if self.handle.is_some() {
+    pub fn start(&mut self, config_str: String, plugins_path: String) -> PluginResult<()> {
+        if !self.threads.is_empty() {
             return plugin_err!("Cannot start engine, because it's already running.");
         }
 
-        // parse the config file as JSON
-        let config: Config = match serde_json::from_str(config_str.as_str()) {
+        let config: Config = match serde_json::from_str(&config_str) {
             Ok(config) => config,
             Err(error) => return plugin_err!("Invalid configuration: {}", error),
         };
-        let max_input_inactivity_period = config.max_input_inactivity_period;
+        let registry = Registry::scan(&plugins_path)?;
 
-        let registry = registry::Registry::scan(&plugins_path)?;
-
-        let (input_pipe_sender, input_pipe_receiver) = mpsc::channel();
-        let mut output_pipe_sender_list = Vec::new();
-        //let mut priorities_map: HashMap<ThreadId, u8> = HashMap::new();
-
-        // iterate over input pipes
-        for input_pipe_description in config.input {
-            // create an input pipe which contains one input plugin and optional several transformation plugins
-            let mut input_pipe =
-                InputPipe::create(input_pipe_description, input_pipe_sender.clone(), &registry)?;
-            input_pipe.start()?;
-            self.input_pipes.push(input_pipe);
+        // create all pipes before starting any thread, so a broken config starts nothing
+        let inputs = config
+            .input
+            .into_iter()
+            .map(|description| InputPipe::create(description, &registry))
+            .collect::<PluginResult<Vec<_>>>()?;
+        let mut output_senders = Vec::new();
+        let mut outputs = Vec::new();
+        for description in config.output {
+            // one frame in flight per output: a slow output drops frames instead of queueing them
+            let (sender, receiver) = mpsc::sync_channel(1);
+            output_senders.push(sender);
+            outputs.push(OutputPipe::create(description, receiver, &registry)?);
         }
 
-        // iterate over output pipes
-        for output_pipe_description in config.output {
-            let (tx_output, rx_output) = mpsc::channel();
-            output_pipe_sender_list.push(Box::new(tx_output));
-
-            // create an output pipe which contains one output plugin and optional several transformation plugins
-            let mut output_pipe =
-                OutputPipe::create(output_pipe_description, rx_output, &registry)?;
-            output_pipe.start()?;
-            self.output_pipes.push(output_pipe);
+        self.stop.store(false, Ordering::SeqCst);
+        let inactivity = Duration::from_millis(config.max_input_inactivity_period);
+        let result = self.spawn_all(inputs, outputs, output_senders, inactivity);
+        if result.is_err() {
+            self.stop_threads();
+        } else {
+            println!("Main engine started");
         }
+        result
+    }
 
-        let (engine_sender, engine_receiver) = mpsc::channel();
+    fn spawn_all(
+        &mut self,
+        inputs: Vec<InputPipe>,
+        outputs: Vec<OutputPipe>,
+        output_senders: Vec<SyncSender<Arc<Frame>>>,
+        inactivity: Duration,
+    ) -> PluginResult<()> {
+        let (input_sender, input_receiver) = mpsc::channel();
+        for pipe in inputs {
+            self.threads
+                .push(pipe.spawn(input_sender.clone(), self.stop.clone())?);
+        }
+        drop(input_sender);
 
-        self.engine_sender = Some(engine_sender);
+        let stop = self.stop.clone();
+        self.threads.push(spawn("engine", move || {
+            run_engine(&stop, input_receiver, output_senders, inactivity)
+        })?);
 
-        let handle = std::thread::spawn(move || {
-            let mut current_priority = 0;
-            let mut last_event = Instant::now();
-
-            // to block, or not to block, that is the question ...
-            loop {
-                match engine_receiver.try_recv() {
-                    Ok(time_to_wait) => {
-                        // got signal to exit
-
-                        // send empty data to output pipe as stop signal
-                        for tx_out in output_pipe_sender_list.iter() {
-                            let data = Frame::strip(Vec::new());
-                            tx_out.send(Arc::new(data)).unwrap();
-                        }
-
-                        // prevent reading on closed channel after input pipes are closed
-                        std::thread::sleep(Duration::from_millis(time_to_wait));
-                        return;
-                    }
-                    Err(TryRecvError::Empty) => (),
-                    Err(TryRecvError::Disconnected) => {
-                        eprintln!("Error getting command from cmd channel. Disconnected.");
-                        return;
-                    }
-                }
-
-                // block for a while instead of spinning; timeout bounds the latency of the stop command above
-                let event: InputEvent =
-                    match input_pipe_receiver.recv_timeout(Duration::from_millis(50)) {
-                        Ok(event) => {
-                            // got event from one of the input plugins
-                            let priority = event.priority;
-                            if current_priority == 0 {
-                                // use the current plugin's priority as current
-                                current_priority = priority;
-                            } else {
-                                // event is coming from a plugin with same or higher priority
-                                if priority >= current_priority {
-                                    // the plugin which sent current event has a higher or same priority. Use it as current
-                                    current_priority = priority;
-                                    last_event = Instant::now();
-                                } else {
-                                    // the plugin which sent current event has a lower priority
-                                    if last_event.elapsed()
-                                        >= Duration::from_millis(max_input_inactivity_period)
-                                    {
-                                        current_priority = priority;
-                                        last_event = Instant::now();
-                                    } else {
-                                        continue;
-                                    }
-                                }
-                            }
-                            event
-                        }
-                        Err(RecvTimeoutError::Timeout) => continue,
-                        Err(RecvTimeoutError::Disconnected) => {
-                            eprintln!("Error getting data from input pipe. Disconnected.");
-                            return;
-                        } /*
-                          Err(error) => {
-                              eprintln!("Error getting data from input pipe: {}", error);
-                              continue;
-                              }
-                          };
-                          */
-                    };
-
-                for tx_out in output_pipe_sender_list.iter() {
-                    tx_out.send(Arc::clone(&event.data)).unwrap();
-                }
-            }
-        });
-
-        self.handle = Some(handle);
-
-        println!("Main engine started");
-
+        for pipe in outputs {
+            self.threads.push(pipe.spawn()?);
+        }
         Ok(())
     }
 
-    pub fn stop(&mut self) -> Result<(), PluginError> {
-        if self.handle.is_none() {
+    pub fn stop(&mut self) -> PluginResult<()> {
+        if self.threads.is_empty() {
             return plugin_err!("Cannot stop engine, because it's not running.");
         }
         println!("Stopping lightoros engine...");
-
-        // stop input pipes
-        self.engine_sender.take().unwrap().send(1000).unwrap();
-        while let Some(mut pipe) = self.input_pipes.pop() {
-            println!("Stopping input pipe {}", pipe);
-            pipe.stop()?;
-            println!("Stopped {}", pipe);
-        }
-
-        // stop output pipes
-        while let Some(mut pipe) = self.output_pipes.pop() {
-            println!("Stopping output pipe {}", pipe);
-            pipe.stop()?;
-            println!("Stopped {}", pipe);
-        }
-
-        // stop engine
-        println!("Stopping main engine");
-        self.handle
-            .take()
-            .expect("Called stop on non-running thread")
-            .join()
-            .expect("Could not join spawned thread");
+        self.stop_threads();
         println!("Main engine stopped");
-
-        self.handle = None;
-        self.engine_sender = None;
-
         Ok(())
+    }
+
+    fn stop_threads(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        for handle in self.threads.drain(..) {
+            let name = handle.thread().name().unwrap_or("unnamed").to_string();
+            if handle.join().is_err() {
+                eprintln!("Thread '{}' panicked", name);
+            }
+        }
+    }
+}
+
+impl Drop for LightorosEngine {
+    fn drop(&mut self) {
+        self.stop_threads();
+    }
+}
+
+/// Forwards frames of the input with the highest priority. A lower priority input takes over
+/// when the current one sent nothing for `inactivity`.
+fn run_engine(
+    stop: &AtomicBool,
+    input_receiver: Receiver<InputEvent>,
+    output_senders: Vec<SyncSender<Arc<Frame>>>,
+    inactivity: Duration,
+) {
+    let mut current_priority = 0;
+    let mut last_event = Instant::now();
+
+    // output pipes end when this returns and the senders are dropped
+    while !stop.load(Ordering::SeqCst) {
+        // timeout bounds the reaction time to stop requests
+        let event = match input_receiver.recv_timeout(Duration::from_millis(50)) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return, // all input pipes ended
+        };
+
+        if event.priority >= current_priority || last_event.elapsed() >= inactivity {
+            current_priority = event.priority;
+            last_event = Instant::now();
+        } else {
+            continue;
+        }
+
+        for sender in &output_senders {
+            // Full: output still busy with the previous frame, drop this one.
+            // Disconnected: output pipe thread ended, it logged why.
+            let _ = sender.try_send(Arc::clone(&event.data));
+        }
+    }
+}
+
+fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> PluginResult<JoinHandle<()>> {
+    match std::thread::Builder::new().name(name.to_string()).spawn(f) {
+        Ok(handle) => Ok(handle),
+        Err(err) => plugin_err!("Cannot start thread '{}': {}", name, err),
+    }
+}
+
+/// Sleeps for `duration` or until a stop is requested.
+fn sleep_unless_stopped(stop: &AtomicBool, duration: Duration) {
+    let end = Instant::now() + duration;
+    while !stop.load(Ordering::SeqCst) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
