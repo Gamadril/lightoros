@@ -9,9 +9,10 @@ use image::GenericImageView;
 
 static LIB_PATH: Lazy<PathBuf> = Lazy::new(test_cdylib::build_current_project);
 
-fn load_lib() -> Library {
+// leaked on purpose: objects created by the plugin (vtables, &'static str) must not outlive the library
+fn load_lib() -> &'static Library {
     let lib_path: PathBuf = LIB_PATH.to_path_buf();
-    dlopen::symbor::Library::open(&lib_path).unwrap()
+    Box::leak(Box::new(Library::open(&lib_path).unwrap()))
 }
 
 fn get_info() -> PluginInfo {

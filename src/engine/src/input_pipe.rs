@@ -1,13 +1,11 @@
 use libloading::{Library, Symbol};
 use lightoros_plugin_base::input::PluginInputTrait;
 use lightoros_plugin_base::transform::PluginTransformTrait;
-use lightoros_plugin_base::*;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
-use super::data_types::*;
 use super::utils::*;
 use super::*;
 
@@ -124,7 +122,7 @@ impl InputPipe {
         let handle = std::thread::Builder::new()
             .name(name.clone())
             .spawn(move || {
-                while should_stop.load(Ordering::SeqCst) != true {
+                while !should_stop.load(Ordering::SeqCst) {
                     // get data from input
                     let mut data_in = match input.get() {
                         Ok(data) => data,
@@ -193,14 +191,13 @@ impl std::fmt::Display for InputPipe {
             Some(handle) => {
                 write!(
                     f,
-                    "[ Name: {}, State: {}, ID: {:?} ]",
+                    "[ Name: {}, State: running, ID: {:?} ]",
                     name,
-                    "running",
                     handle.thread().id(),
                 )
             }
             None => {
-                write!(f, "[ Name: {}, State: {} ]", name, "stopped")
+                write!(f, "[ Name: {}, State: stopped ]", name)
             }
         }
     }

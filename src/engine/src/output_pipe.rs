@@ -1,7 +1,6 @@
 use libloading::{Library, Symbol};
 use lightoros_plugin_base::output::PluginOutputTrait;
 use lightoros_plugin_base::transform::PluginTransformTrait;
-use lightoros_plugin_base::*;
 use std::thread::JoinHandle;
 
 use super::utils::*;
@@ -124,7 +123,7 @@ impl OutputPipe {
                 };
                 let mut data_ref: &TraitData = &data_in;
 
-                if data_ref.rgb.len() == 0 {
+                if data_ref.rgb.is_empty() {
                     // stop command from the engine
                     break;
                 }
@@ -190,14 +189,13 @@ impl std::fmt::Display for OutputPipe {
             Some(handle) => {
                 write!(
                     f,
-                    "[ Name: {}, State: {}, ID: {:?} ]",
+                    "[ Name: {}, State: running, ID: {:?} ]",
                     name,
-                    "running",
                     handle.thread().id(),
                 )
             }
             None => {
-                write!(f, "[ Name: {}, State: {} ]", name, "stopped")
+                write!(f, "[ Name: {}, State: stopped ]", name)
             }
         }
     }

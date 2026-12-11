@@ -38,7 +38,7 @@ impl NetUdpTpm2Output {
 
         // FIXME max_packet_length must be at least long enough for a minimal TPM2 packet
         let plugin = NetUdpTpm2Output {
-            address: address,
+            address,
             max_packet_length: config.max_packet_length,
         };
         Ok(Box::new(plugin))

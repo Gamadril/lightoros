@@ -31,7 +31,7 @@ impl FramebufferScreenGrabberInput {
         let config = plugin_config_or_return!(config.clone());
 
         let plugin = FramebufferScreenGrabberInput {
-            config: config,
+            config,
             logger: Logger::new(NAME.to_string()),
         };
 

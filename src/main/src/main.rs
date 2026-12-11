@@ -33,7 +33,7 @@ fn main() {
     // get config parameter and read the file content
     let cfg_path = matches.value_of("config").unwrap();
     let config_file_path = Path::new(cfg_path);
-    let config_str = match fs::read_to_string(&config_file_path) {
+    let config_str = match fs::read_to_string(config_file_path) {
         Ok(text) => text,
         Err(error) => {
             eprintln!("Error reading config file '{}': {}", cfg_path, error);
@@ -54,9 +54,14 @@ fn main() {
     loop {
         let mut guess = String::new();
 
-        std::io::stdin()
+        let read = std::io::stdin()
             .read_line(&mut guess)
             .expect("Failed to read line");
+        if read == 0 {
+            // stdin closed (e.g. running as a service): keep the engine running without busy-looping
+            std::thread::park();
+            continue;
+        }
 
         let input = guess.trim();
         println!("CMD: {}", input);

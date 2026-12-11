@@ -52,7 +52,7 @@ impl PluginInputTrait for FilesystemInput {
     }
 
     fn get(&mut self) -> PluginResult<TraitData> {
-        if self.config.files.len() == 0 {
+        if self.config.files.is_empty() {
             return plugin_err!("File list empty");
         }
 
@@ -61,9 +61,9 @@ impl PluginInputTrait for FilesystemInput {
             thread::sleep(Duration::from_millis(self.config.delay_file));
         }
 
-        let ref current_file = self.config.files[self.file_index];
+        let current_file = &self.config.files[self.file_index];
         let path = Path::new(current_file);
-        let mut file = match File::open(&path) {
+        let mut file = match File::open(path) {
             Ok(file) => file,
             Err(error) => {
                 return plugin_err!("Error opening file '{}': {}", current_file, error);
@@ -71,11 +71,8 @@ impl PluginInputTrait for FilesystemInput {
         };
 
         let mut data_in: Vec<u8> = Vec::new();
-        match file.read_to_end(&mut data_in) {
-            Err(error) => {
-                return plugin_err!("Error reading file '{}': {}", current_file, error);
-            }
-            Ok(_) => {}
+        if let Err(error) = file.read_to_end(&mut data_in) {
+            return plugin_err!("Error reading file '{}': {}", current_file, error);
         }
 
         let mut index = self.frame_offset;
@@ -85,14 +82,14 @@ impl PluginInputTrait for FilesystemInput {
 
         let size: u16 = (data_in[index + 2] as u16) << 8 | data_in[index + 3] as u16;
         let mut data_out: Vec<RGB> = Vec::with_capacity(size as usize / 3);
-        index = index + 4;
+        index += 4;
         for _ in 0..(size / 3) {
             data_out.push(RGB {
                 r: data_in[index],
                 g: data_in[index + 1],
                 b: data_in[index + 2],
             });
-            index = index + 3;
+            index += 3;
         }
 
         if data_in[index] != 0x36 {
@@ -103,7 +100,7 @@ impl PluginInputTrait for FilesystemInput {
 
         if index == data_in.len() {
             self.frame_offset = 0;
-            self.file_index = self.file_index + 1;
+            self.file_index += 1;
         } else {
             self.frame_offset = index;
             thread::sleep(Duration::from_millis(self.config.delay_frame));
