@@ -1,0 +1,71 @@
+{
+    "max_input_inactivity_period": 1000,
+    "input": [
+        {
+            "name": "Framebuffer Grabber",
+            "priority": 1,
+            "members": [
+                {
+                    "kind": "FramebufferScreenGrabberInput",
+                    "config": {
+                        "path": "/dev/fb0",
+                        "delay_frame": 40
+                    }
+                },
+                {
+                    "kind": "ResizeImageTransform",
+                    "config": {
+                        "width": 64,
+                        "height": 40
+                    }
+                },
+                {
+                    "kind": "CropImageBlackBorderTransform",
+                    "config": {
+                        "threshold": 10
+                    }
+                },
+                {
+                    "kind": "ResizeImageTransform",
+                    "config": {
+                        "width": 20,
+                        "height": 16
+                    }
+                }
+            ]
+        }
+    ],
+    "output": [
+        {
+            "name": "Ambilight Simulator",
+            "members": [
+                {
+                    "kind": "ConvertRectangleTransform",
+                    "config": {
+                        "drop_corners": false
+                    }
+                },
+                {
+                    "kind": "ConvertReverseTransform",
+                    "config": {
+                        "keep_first": true
+                    }
+                },
+                {
+                    "kind": "ConvertShiftTransform",
+                    "config": {
+                        "amount": -15
+                    }
+                },
+                {
+                    "kind": "NetUdpOutputTPM2",
+                    "config": {
+                        "ip": "127.0.0.1",
+                        "port": 65506,
+                        "max_packet_length": 9216
+                    }
+                }
+            ]
+        }
+    ]
+}
