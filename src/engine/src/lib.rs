@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -27,7 +27,7 @@ pub struct LightorosEngine {
     //input_pipe_sender: Option<mpsc::Sender<InputEvent>>,
     //input_pipe_receiver: mpsc::Receiver<InputEvent>,
     // output plugin channels, main thread will use it to notify output threads about new data
-    //output_pipe_sender_list: Vec<Box<Sender<Arc<lightoros_plugin_base::TraitData>>>>,
+    //output_pipe_sender_list: Vec<Box<Sender<Arc<lightoros_plugin_base::Frame>>>>,
     input_pipes: Vec<InputPipe>,
     //input_pipe_handles: Vec<JoinHandle<()>>,
     output_pipes: Vec<OutputPipe>,
@@ -124,10 +124,7 @@ impl LightorosEngine {
 
                         // send empty data to output pipe as stop signal
                         for tx_out in output_pipe_sender_list.iter() {
-                            let data: TraitData = TraitData {
-                                rgb: Vec::with_capacity(0),
-                                meta: HashMap::new(),
-                            };
+                            let data = Frame::strip(Vec::new());
                             tx_out.send(Arc::new(data)).unwrap();
                         }
 

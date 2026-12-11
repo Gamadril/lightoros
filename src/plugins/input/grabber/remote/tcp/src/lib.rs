@@ -105,7 +105,7 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Frame> {
         if self.stream.is_none() {
             let stream = match TcpStream::connect(self.address) {
                 Ok(stream) => stream,
@@ -170,10 +170,7 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
             });
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
+        let result = Frame::image(data_out, width as usize, height as usize)?;
         Ok(result)
     }
 }

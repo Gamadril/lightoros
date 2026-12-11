@@ -107,7 +107,7 @@ impl PluginInputTrait for RemoteScreenUnixSocketGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Frame> {
         if self.stream.is_none() {
             let stream = match UnixStream::connect_to_unix_addr(&self.address) {
                 Ok(stream) => stream,
@@ -147,10 +147,7 @@ impl PluginInputTrait for RemoteScreenUnixSocketGrabberInput {
             });
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => self.config.width,
-            "height" => self.config.height,
-        });
+        let result = Frame::image(data_out, self.config.width as usize, self.config.height as usize)?;
         Ok(result)
     }
 }

@@ -19,8 +19,8 @@ impl ConvertReverseTransform {
 }
 
 impl PluginTransformTrait for ConvertReverseTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let mut rgb_data = data.rgb.clone();
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let mut rgb_data = data.rgb().to_vec();
         let mut last = rgb_data.len() - 1;
         let mut first = 1;
 
@@ -33,7 +33,7 @@ impl PluginTransformTrait for ConvertReverseTransform {
             last -= 1;
         }
 
-        let result = plugin_data!(rgb_data, {});
+        let result = Frame::strip(rgb_data);
 
         Ok(result)
     }

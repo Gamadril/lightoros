@@ -8,7 +8,7 @@ use super::*;
 
 pub(crate) struct OutputPipe {
     description: OutputPipeDescription,
-    channel: Option<Receiver<Arc<TraitData>>>,
+    channel: Option<Receiver<Arc<Frame>>>,
     _libs: Vec<Library>,
     output: Option<Box<dyn PluginOutputTrait>>,
     transformations: Option<Vec<Box<dyn PluginTransformTrait>>>,
@@ -18,7 +18,7 @@ pub(crate) struct OutputPipe {
 impl OutputPipe {
     pub fn create(
         description: OutputPipeDescription,
-        channel: Receiver<Arc<TraitData>>,
+        channel: Receiver<Arc<Frame>>,
         plugins_folder: &str,
     ) -> Result<OutputPipe, PluginError> {
         let name = &description.name;
@@ -114,7 +114,7 @@ impl OutputPipe {
             .spawn(move || {
                 loop {
                     // wait for incoming data from engine thread
-                    let data_in: Arc<TraitData> = match channel.recv() {
+                    let data_in: Arc<Frame> = match channel.recv() {
                         Ok(data) => data,
                         Err(error) => {
                             eprintln!("[{}] Error receiving data: {}", pipe_name, error);
@@ -122,14 +122,14 @@ impl OutputPipe {
                             continue;
                         }
                     };
-                    let mut data_ref: &TraitData = &data_in;
+                    let mut data_ref: &Frame = &data_in;
 
-                    if data_ref.rgb.is_empty() {
+                    if data_ref.rgb().is_empty() {
                         // stop command from the engine
                         break;
                     }
 
-                    let mut data_out: TraitData;
+                    let mut data_out: Frame;
                     // transform data if necessary
                     for transformator in &transformations {
                         data_out = match transformator.transform(data_ref) {

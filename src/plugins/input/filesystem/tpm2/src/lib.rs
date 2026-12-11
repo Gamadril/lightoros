@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -51,7 +50,7 @@ impl PluginInputTrait for FilesystemInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Frame> {
         if self.config.files.is_empty() {
             return plugin_err!("File list empty");
         }
@@ -112,10 +111,7 @@ impl PluginInputTrait for FilesystemInput {
             thread::sleep(Duration::from_millis(self.config.delay_frame));
         }
 
-        let result: TraitData = TraitData {
-            rgb: data_out,
-            meta: HashMap::new(),
-        };
+        let result = Frame::strip(data_out);
         Ok(result)
     }
 }

@@ -92,7 +92,7 @@ fn test_send_all() {
             b: 0,
         })
     }
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     plugin.send(&data).unwrap();
 
     let three_seconds = time::Duration::from_millis(3000);
@@ -102,7 +102,7 @@ fn test_send_all() {
     for _i in 0..size {
         out.push(RGB { r: 0, g: 255, b: 0 })
     }
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     plugin.send(&data).unwrap();
 
     let three_seconds = time::Duration::from_millis(3000);
@@ -112,6 +112,6 @@ fn test_send_all() {
     for _i in 0..size {
         out.push(RGB { r: 0, g: 0, b: 255 })
     }
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     plugin.send(&data).unwrap();
 }

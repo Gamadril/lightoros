@@ -84,16 +84,13 @@ fn test_detect_borders() {
         }
     }
 
-    let data = plugin_data!(out, {
-            "width" => width_input,
-            "height" => height_input,
-    });
+    let data = Frame::image(out, width_input as usize, height_input as usize).unwrap();
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let width_output: usize = get_meta_value(&result.meta, "width").unwrap();
-    let height_output: usize = get_meta_value(&result.meta, "height").unwrap();
+    let width_output: usize = result.width();
+    let height_output: usize = result.height();
 
     assert_eq!(width_output, 20);
     assert_eq!(height_output, 6);
@@ -126,17 +123,14 @@ fn test_detect_borders_on_test_image() {
         }
     }
 
-    let data = plugin_data!(out, {
-        "width" => dimensions.0,
-        "height" => dimensions.1,
-    });
+    let data = Frame::image(out, dimensions.0 as usize, dimensions.1 as usize).unwrap();
 
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let width_output: usize = get_meta_value(&result.meta, "width").unwrap();
-    let height_output: usize = get_meta_value(&result.meta, "height").unwrap();
+    let width_output: usize = result.width();
+    let height_output: usize = result.height();
 
     assert_eq!(width_output, 2048);
     assert_eq!(height_output, 858);
@@ -144,7 +138,7 @@ fn test_detect_borders_on_test_image() {
     let mut buffer: Vec<u8> = Vec::with_capacity(width_output * height_output * 3);
 
     for i in 0..width_output * height_output {
-        let pixel: &RGB = &result.rgb[i];
+        let pixel: &RGB = &result.rgb()[i];
         buffer.push(pixel.r);
         buffer.push(pixel.g);
         buffer.push(pixel.b);

@@ -73,12 +73,12 @@ fn test_shift_left() {
         });
     }
 
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let rgb_data = result.rgb;
+    let rgb_data = result.rgb();
     assert!(rgb_data.len() == size);
 
     for i in 0..size {
@@ -111,12 +111,12 @@ fn test_shift_right() {
         });
     }
 
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let rgb_data = result.rgb;
+    let rgb_data = result.rgb();
     assert!(rgb_data.len() == size);
 
     for i in 0..size {

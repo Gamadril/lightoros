@@ -80,15 +80,12 @@ fn test_with_corners() {
 
     let out_copy = out.clone();
 
-    let data = plugin_data!(out, {
-            "width" => width_input,
-            "height" => height_input,
-    });
+    let data = Frame::image(out, width_input as usize, height_input as usize).unwrap();
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let rgb_data = result.rgb;
+    let rgb_data = result.rgb();
     assert!(rgb_data.len() == 68);
 
     for x in 0..width_input {

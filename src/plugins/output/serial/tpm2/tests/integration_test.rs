@@ -68,7 +68,7 @@ fn test_send_to_invalid_port() {
     let plugin = call_create(&config);
     assert!(plugin.is_ok());
     let out: Vec<RGB> = Vec::with_capacity(1);
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_err());
 }
@@ -83,7 +83,7 @@ fn test_send_empty_data() {
     assert!(plugin.is_ok());
     let out: Vec<RGB> = Vec::new();
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -96,7 +96,7 @@ fn test_send_data_red_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 255, g: 0, b: 0 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -109,7 +109,7 @@ fn test_send_data_blue_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 0, g: 0, b: 255 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -122,7 +122,7 @@ fn test_send_data_green_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 0, g: 255, b: 0 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }

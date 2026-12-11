@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fmt::Display;
 use std::fmt::Formatter;
 
@@ -22,7 +21,7 @@ pub mod input {
 
     pub trait PluginInputTrait: Send + Display {
         fn init(&mut self) -> PluginResult<()>;
-        fn get(&mut self) -> PluginResult<TraitData>;
+        fn get(&mut self) -> PluginResult<Frame>;
     }
 }
 
@@ -34,7 +33,7 @@ pub mod output {
 
     pub trait PluginOutputTrait: Send + Display {
         fn init(&mut self) -> PluginResult<()>;
-        fn send(&mut self, data: &TraitData) -> PluginResult<()>;
+        fn send(&mut self, data: &Frame) -> PluginResult<()>;
     }
 }
 
@@ -44,13 +43,49 @@ pub mod transform {
     pub type CreateTransformPluginResult = PluginResult<Box<dyn PluginTransformTrait>>;
 
     pub trait PluginTransformTrait: Send + Display {
-        fn transform(&self, data: &TraitData) -> PluginResult<TraitData>;
+        fn transform(&self, data: &Frame) -> PluginResult<Frame>;
     }
 }
 
-pub struct TraitData {
-    pub rgb: Vec<RGB>,
-    pub meta: HashMap<String, String>,
+/// One frame of pixels, row by row. LED strips are frames with height 1.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    rgb: Vec<RGB>,
+    width: usize,
+    height: usize,
+}
+
+impl Frame {
+    /// Image frame, fails if the pixel count does not match the size.
+    pub fn image(rgb: Vec<RGB>, width: usize, height: usize) -> PluginResult<Frame> {
+        if width.checked_mul(height) != Some(rgb.len()) {
+            return plugin_err!(
+                "Frame size {}x{} does not match pixel count {}",
+                width,
+                height,
+                rgb.len()
+            );
+        }
+        Ok(Frame { rgb, width, height })
+    }
+
+    /// LED strip frame (height 1).
+    pub fn strip(rgb: Vec<RGB>) -> Frame {
+        let width = rgb.len();
+        Frame { rgb, width, height: 1 }
+    }
+
+    pub fn rgb(&self) -> &[RGB] {
+        &self.rgb
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
 }
 
 pub struct PluginInfo {
@@ -76,24 +111,6 @@ pub struct RGB {
 impl Display for RGB {
     fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
         write!(f, "({},{},{})", self.r, self.g, self.b)
-    }
-}
-
-pub fn get_meta_value<T: std::str::FromStr>(
-    meta: &HashMap<String, String>,
-    key: &str,
-) -> PluginResult<T> {
-    let value_str = match meta.get(key) {
-        Some(value) => value,
-        None => return plugin_err!("Error getting meta data value for the key '{}'", key),
-    };
-    match value_str.parse::<T>() {
-        Ok(value) => Ok(value),
-        Err(_) => plugin_err!(
-            "Error parsing meta data value '{}' for the key '{}",
-            value_str,
-            key
-        ),
     }
 }
 
@@ -159,23 +176,6 @@ macro_rules! plugin_info {
             name: $name,
             kind: $kind,
             filename: env!("CARGO_PKG_NAME"),
-        }
-    };
-}
-
-#[macro_export]
-macro_rules! plugin_data {
-    ($data:expr, { $($key:expr => $value:expr,)* }) => {
-        TraitData {
-            rgb: $data,
-            meta: [$(($key.to_string(), $value.to_string()),)*].iter().cloned().collect(),
-        }
-    };
-
-    ($data:expr, { $($key:expr => $value:expr),* }) => {
-        TraitData {
-            rgb: $data,
-            meta: [$(($key.to_string(), $value.to_string()),)*].iter().cloned().collect(),
         }
     };
 }

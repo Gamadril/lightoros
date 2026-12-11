@@ -260,17 +260,14 @@ impl PluginInputTrait for LuaExtraInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Frame> {
         // wait on the channel until the LUA thread calls setScreen() which sends the data over the channel
         let data_out: Vec<RGB> = match self.rx.recv() {
             Ok(data) => data,
             Err(_) => return plugin_err!("Lua script thread is not running"),
         };
 
-        let result = plugin_data!(data_out, {
-            "width" => self.config.screen.width,
-            "height" => self.config.screen.height,
-        });
+        let result = Frame::image(data_out, self.config.screen.width as usize, self.config.screen.height as usize)?;
         Ok(result)
     }
 }

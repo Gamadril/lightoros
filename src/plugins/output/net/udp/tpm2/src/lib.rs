@@ -1,7 +1,6 @@
 use serde::Deserialize;
 
 use std::net;
-use std::ops::Deref;
 
 use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
@@ -50,13 +49,13 @@ impl PluginOutputTrait for NetUdpTpm2Output {
         Ok(())
     }
 
-    fn send(&mut self, data: &TraitData) -> PluginResult<()> {
+    fn send(&mut self, data: &Frame) -> PluginResult<()> {
         let socket = match net::UdpSocket::bind("0.0.0.0:0") {
             Ok(socket) => socket,
             Err(err) => return plugin_err!("Error creating UDP Socket: {}", err),
         };
 
-        let rgb_data = data.rgb.deref();
+        let rgb_data = data.rgb();
         let out_size = rgb_data.len() * 3;
 
         if out_size + 5 > self.max_packet_length as usize {

@@ -2,7 +2,6 @@ use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransf
 use lightoros_plugin_base::*;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 const NAME: &str = "CropImageBlackBorderTransform";
 
@@ -37,11 +36,10 @@ impl CropImageBlackBorderTransform {
 }
 
 impl PluginTransformTrait for CropImageBlackBorderTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
-        let meta: &HashMap<String, String> = &data.meta;
-        let src_width: usize = get_meta_value(meta, "width")?;
-        let src_height: usize = get_meta_value(meta, "height")?;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
+        let src_width: usize = data.width();
+        let src_height: usize = data.height();
         let mut crop_top: i32 = -1;
         let mut crop_bottom: i32 = -1;
         let mut crop_left: i32 = -1;
@@ -96,10 +94,7 @@ impl PluginTransformTrait for CropImageBlackBorderTransform {
             }
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
+        let result = Frame::image(data_out, width as usize, height as usize)?;
 
         Ok(result)
     }

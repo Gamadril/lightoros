@@ -1,7 +1,6 @@
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 use serde::Deserialize;
-use std::collections::HashMap;
 
 const NAME: &str = "CropImageFixedTransform";
 
@@ -33,12 +32,11 @@ impl CropImageFixedTransform {
 }
 
 impl PluginTransformTrait for CropImageFixedTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
-        let meta: &HashMap<String, String> = &data.meta;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
 
-        let src_width: usize = get_meta_value(meta, "width")?;
-        let src_height: usize = get_meta_value(meta, "height")?;
+        let src_width: usize = data.width();
+        let src_height: usize = data.height();
 
         let width = src_width - self.config.left - self.config.right;
         let height = src_height - self.config.top - self.config.bottom;
@@ -56,10 +54,7 @@ impl PluginTransformTrait for CropImageFixedTransform {
             }
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
+        let result = Frame::image(data_out, width as usize, height as usize)?;
 
         Ok(result)
     }

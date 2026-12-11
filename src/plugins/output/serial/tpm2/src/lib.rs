@@ -1,7 +1,6 @@
 use serde::Deserialize;
 
 use std::io::prelude::*;
-use std::ops::Deref;
 
 use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
@@ -48,7 +47,7 @@ impl PluginOutputTrait for SerialTpm2Output {
         Ok(())
     }
 
-    fn send(&mut self, data: &TraitData) -> PluginResult<()> {
+    fn send(&mut self, data: &Frame) -> PluginResult<()> {
         if self.serial.is_none() {
             match serialport::new(&self.config.port, self.config.baud_rate).open() {
                 Ok(serial) => self.serial = Some(serial),
@@ -62,7 +61,7 @@ impl PluginOutputTrait for SerialTpm2Output {
             }
         }
 
-        let rgb_data = data.rgb.deref();
+        let rgb_data = data.rgb();
         let out_size = rgb_data.len() * 3;
 
         let mut out: Vec<u8> = Vec::with_capacity(out_size + 5);

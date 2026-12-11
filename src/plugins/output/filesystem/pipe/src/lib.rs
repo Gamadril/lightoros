@@ -6,7 +6,6 @@ use std::io::prelude::*;
 use std::os::raw::{c_char, c_int, c_ushort};
 use std::path::Path;
 
-use std::ops::Deref;
 
 use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
@@ -73,7 +72,7 @@ impl PluginOutputTrait for FilesystemPipeOutput {
         Ok(())
     }
 
-    fn send(&mut self, data: &TraitData) -> PluginResult<()> {
+    fn send(&mut self, data: &Frame) -> PluginResult<()> {
         if self.file.is_none() {
             // open pipe for writing only will block until the pipe is opened for reading on the other side
             let path = Path::new(&self.config.path);
@@ -86,7 +85,7 @@ impl PluginOutputTrait for FilesystemPipeOutput {
             self.file = Some(pipe_file);
         }
 
-        let rgb_data = data.rgb.deref();
+        let rgb_data = data.rgb();
         let mut file_ref = self.file.as_ref().unwrap();
         let mut out: Vec<u8>;
 

@@ -82,7 +82,7 @@ fn test_create_with_send() {
     for _i in 0..size {
         out.push(RGB { r: 255, g: 0, b: 0 })
     }
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     // send will blocks, create a reader in a separate thread
     std::thread::spawn(|| {
         let _file = std::fs::File::open("./pipe_file_2").unwrap();

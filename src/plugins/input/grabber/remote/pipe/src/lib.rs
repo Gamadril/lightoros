@@ -65,7 +65,7 @@ impl PluginInputTrait for RemoteScreenPipeGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Frame> {
         if self.file.is_none() {
             // openeing a pipe for reading blocks until another side opens it for writing
             let path = Path::new(&self.path);
@@ -115,10 +115,7 @@ impl PluginInputTrait for RemoteScreenPipeGrabberInput {
             });
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
+        let result = Frame::image(data_out, width as usize, height as usize)?;
         Ok(result)
     }
 }

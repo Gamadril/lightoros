@@ -30,8 +30,8 @@ impl ConvertShiftTransform {
 }
 
 impl PluginTransformTrait for ConvertShiftTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
 
         let out_size = rgb_data.len();
         let mut data_out: Vec<RGB> = Vec::with_capacity(out_size);
@@ -43,7 +43,7 @@ impl PluginTransformTrait for ConvertShiftTransform {
             data_out.push(rgb)
         }
 
-        let result = plugin_data!(data_out, {});
+        let result = Frame::strip(data_out);
         Ok(result)
     }
 }
