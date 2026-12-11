@@ -27,7 +27,7 @@ impl X11ScreenGrabberInput {
         let config = plugin_config_or_return!(config.clone());
 
         let plugin = X11ScreenGrabberInput {
-            config: config,
+            config,
             logger: Logger::new(NAME.to_string()),
         };
 
@@ -116,7 +116,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
                 let b = (pixel & image.blue_mask) as u8;
                 let g = ((pixel & image.green_mask) >> 8) as u8;
                 let r = ((pixel & image.red_mask) >> 16) as u8;
-                data_out.push(RGB { b: b, g: g, r: r });
+                data_out.push(RGB { b, g, r });
             }
         }
 

@@ -94,7 +94,7 @@ impl RemoteScreenTcpGrabberInput {
 
 impl PluginInputTrait for RemoteScreenTcpGrabberInput {
     fn init(&mut self) -> PluginResult<()> {
-        self.stream = match TcpStream::connect(&self.address) {
+        self.stream = match TcpStream::connect(self.address) {
             Ok(stream) => Some(stream),
             Err(_err) => return Ok(()), // will try it again in get()
         };
@@ -107,7 +107,7 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
 
     fn get(&mut self) -> PluginResult<TraitData> {
         if self.stream.is_none() {
-            let stream = match TcpStream::connect(&self.address) {
+            let stream = match TcpStream::connect(self.address) {
                 Ok(stream) => stream,
                 Err(err) => {
                     return plugin_err!("Error connecting to remote grabber server: {}", err)

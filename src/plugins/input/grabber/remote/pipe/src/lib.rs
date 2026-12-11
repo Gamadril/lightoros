@@ -69,7 +69,7 @@ impl PluginInputTrait for RemoteScreenPipeGrabberInput {
         if self.file.is_none() {
             // openeing a pipe for reading blocks until another side opens it for writing
             let path = Path::new(&self.path);
-            let pipe_file = match File::open(&path) {
+            let pipe_file = match File::open(path) {
                 Ok(file) => file,
                 Err(err) => {
                     return plugin_err!("Error opening file '{}': {}", &self.path, err);

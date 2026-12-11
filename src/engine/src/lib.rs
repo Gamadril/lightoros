@@ -1,5 +1,5 @@
 use std::sync::mpsc;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -35,6 +35,12 @@ pub struct LightorosEngine {
     //engine: Arc<Mutex<Engine>>,
     engine_sender: Option<Sender<u64>>,
     handle: Option<JoinHandle<()>>,
+}
+
+impl Default for LightorosEngine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LightorosEngine {
@@ -136,8 +142,8 @@ impl LightorosEngine {
                     }
                 }
 
-                //let event: InputEvent = match input_pipe_receiver.recv() {
-                let event: InputEvent = match input_pipe_receiver.try_recv() {
+                // block for a while instead of spinning; timeout bounds the latency of the stop command above
+                let event: InputEvent = match input_pipe_receiver.recv_timeout(Duration::from_millis(50)) {
                     Ok(event) => {
                         // got event from one of the input plugins
                         let priority = event.priority;
@@ -164,8 +170,8 @@ impl LightorosEngine {
                         }
                         event
                     }
-                    Err(TryRecvError::Empty) => continue,
-                    Err(TryRecvError::Disconnected) => {
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => {
                         eprintln!("Error getting data from input pipe. Disconnected.");
                         return;
                     } /*

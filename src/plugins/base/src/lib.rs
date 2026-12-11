@@ -147,7 +147,7 @@ macro_rules! get_u16 {
 #[macro_export]
 macro_rules! plugin_err {
     ($($arg:tt)*) => {
-        Err(PluginError::new(format!($($arg)*)));
+        Err(PluginError::new(format!($($arg)*)))
     }
 }
 

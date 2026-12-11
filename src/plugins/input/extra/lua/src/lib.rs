@@ -1,5 +1,4 @@
-use rlua;
-use rlua::{Context, FromLua, Function, Lua, Value};
+use mlua::{FromLua, Function, Lua, Value};
 
 use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
 use lightoros_plugin_base::*;
@@ -22,18 +21,18 @@ pub struct LRGB {
     pub b: u8,
 }
 
-impl<'lua> FromLua<'lua> for LRGB {
-    fn from_lua(value: Value<'lua>, _: Context<'lua>) -> rlua::Result<Self> {
+impl FromLua for LRGB {
+    fn from_lua(value: Value, _: &Lua) -> mlua::Result<Self> {
         if let Value::Table(table) = value {
             Ok(LRGB {
-                r: table.raw_get(1).unwrap(),
-                g: table.raw_get(2).unwrap(),
-                b: table.raw_get(3).unwrap(),
+                r: table.raw_get(1)?,
+                g: table.raw_get(2)?,
+                b: table.raw_get(3)?,
             })
         } else {
-            Err(rlua::Error::FromLuaConversionError {
-                from: "LUA type",
-                to: "LRGB",
+            Err(mlua::Error::FromLuaConversionError {
+                from: value.type_name(),
+                to: "LRGB".to_string(),
                 message: Some("expected table".to_string()),
             })
         }
@@ -61,7 +60,6 @@ struct Config {
 
 struct LuaExtraInput {
     rx: mpsc::Receiver<Vec<RGB>>,
-    tx: mpsc::Sender<Vec<RGB>>,
     config: Config,
     current_effect_index: u32,
     logger: Logger,
@@ -75,18 +73,17 @@ impl std::fmt::Display for LuaExtraInput {
 
 /**
  * Lua scripts are executed in a separate thread since they are executed in a blocking way
-*/
+ */
 impl LuaExtraInput {
     fn create(config: &serde_json::Value) -> CreateInputPluginResult {
         let config = plugin_config_or_return!(config.clone());
 
-        // LUA thread is sending data to the plugin using a channel
-        let (tx, rx) = mpsc::channel();
+        // replaced in start_script(), the LUA thread sends data to the plugin using a channel
+        let (_, rx) = mpsc::channel();
 
         let plugin = LuaExtraInput {
-            tx: tx,
-            rx: rx,
-            config: config,
+            rx,
+            config,
             current_effect_index: 0,
             logger: Logger::new(NAME.to_string()),
         };
@@ -96,9 +93,7 @@ impl LuaExtraInput {
 }
 
 impl LuaExtraInput {
-    fn start_script(&mut self) -> () {
-        let thread_tx = self.tx.clone();
-
+    fn start_script(&mut self) {
         let screen_width = self.config.screen.width;
         let screen_height = self.config.screen.height;
 
@@ -118,34 +113,33 @@ impl LuaExtraInput {
         };
 
         let mut contents = String::new();
-        match file.read_to_string(&mut contents) {
-            Err(error) => {
-                self.logger.error(&format!(
-                    "Error reading file '{}': {}",
-                    &path.display(),
-                    error
-                ));
-                return;
-            }
-            Ok(_) => {}
+        if let Err(error) = file.read_to_string(&mut contents) {
+            self.logger.error(&format!(
+                "Error reading file '{}': {}",
+                &path.display(),
+                error
+            ));
+            return;
         }
 
+        let (thread_tx, rx) = mpsc::channel();
+        self.rx = rx;
         let _t = thread::spawn(move || {
             let lua = Lua::new();
-
-            lua.context(|lua_ctx| {
+            let run = || -> mlua::Result<()> {
+                let lua_ctx = &lua;
                 let globals = lua_ctx.globals();
 
-                let args = lua_ctx.create_table().unwrap();
+                let args = lua_ctx.create_table()?;
 
-                let screen = lua_ctx.create_table().unwrap();
-                screen.set("width", screen_width).unwrap();
-                screen.set("height", screen_height).unwrap();
-                globals.set("screen", screen).unwrap();
+                let screen = lua_ctx.create_table()?;
+                screen.set("width", screen_width)?;
+                screen.set("height", screen_height)?;
+                globals.set("screen", screen)?;
 
-                let color = lua_ctx.create_table().unwrap();
-                let hsv2rgb = lua_ctx
-                    .create_function(|_, (hue, saturation, value): (i32, i32, i32)| {
+                let color = lua_ctx.create_table()?;
+                let hsv2rgb =
+                    lua_ctx.create_function(|_, (hue, saturation, value): (i32, i32, i32)| {
                         let v = value as u8;
                         let mut red: u8 = v;
                         let mut green: u8 = v;
@@ -157,7 +151,8 @@ impl LuaExtraInput {
 
                             let p = ((value * (255 - saturation)) >> 8) as u8;
                             let q = ((value * (255 - ((saturation * remainder) >> 8))) >> 8) as u8;
-                            let t = ((value * (255 - ((saturation * (255 - remainder)) >> 8))) >> 8) as u8;
+                            let t = ((value * (255 - ((saturation * (255 - remainder)) >> 8))) >> 8)
+                                as u8;
 
                             match region {
                                 0 => {
@@ -194,70 +189,67 @@ impl LuaExtraInput {
                         }
 
                         Ok((
-                            rlua::Value::Integer(red as i64),
-                            rlua::Value::Integer(green as i64),
-                            rlua::Value::Integer(blue as i64),
+                            mlua::Value::Integer(red as i64),
+                            mlua::Value::Integer(green as i64),
+                            mlua::Value::Integer(blue as i64),
                         ))
-                    })
-                    .unwrap();
-                color.set("hsv2rgb", hsv2rgb).unwrap();
-                globals.set("color", color).unwrap();
-                globals.set("args", args).unwrap();
+                    })?;
+                color.set("hsv2rgb", hsv2rgb)?;
+                globals.set("color", color)?;
+                globals.set("args", args)?;
 
                 let core_functions: Vec<(&str, Function)> = vec![
                     (
                         "setScreen",
-                        lua_ctx
-                            .create_function(move |_: Context, screen: Vec<Vec<LRGB>>| {
-                                let width = screen.len();
-                                let height = screen[0].len();
+                        lua_ctx.create_function(move |_, screen: Vec<Vec<LRGB>>| {
+                            let width = screen.len();
+                            let height = screen[0].len();
 
-                                if width != screen_width || height != screen_height {
-                                    return Err(rlua::Error::RuntimeError(format!(
-                                        "Screen size does not match. Expected: {}x{}, got: {}x{}",
-                                        screen_width, screen_height, width, height
-                                    )));
+                            if width != screen_width || height != screen_height {
+                                return Err(mlua::Error::RuntimeError(format!(
+                                    "Screen size does not match. Expected: {}x{}, got: {}x{}",
+                                    screen_width, screen_height, width, height
+                                )));
+                            }
+
+                            let mut out: Vec<RGB> = Vec::with_capacity(width * height);
+                            for i in 0..height {
+                                for j in 0..width {
+                                    let dot = screen[j][i];
+                                    out.push(RGB {
+                                        r: dot.r,
+                                        g: dot.g,
+                                        b: dot.b,
+                                    });
                                 }
+                            }
 
-                                let mut out: Vec<RGB> = Vec::with_capacity(width * height);
-                                for i in 0..height {
-                                    for j in 0..width {
-                                        let dot = screen[j][i];
-                                        out.push(RGB {
-                                            r: dot.r,
-                                            g: dot.g,
-                                            b: dot.b,
-                                        });
-                                    }
-                                }
-
-                                thread_tx.send(out).ok();
-                                Ok(())
-                            })
-                            .unwrap(),
+                            thread_tx.send(out).ok();
+                            Ok(())
+                        })?,
                     ),
                     (
                         "sleep",
-                        lua_ctx
-                            .create_function(|_, ms: u64| {
-                                let sleep_time = time::Duration::from_millis(ms);
-                                thread::sleep(sleep_time);
-                                Ok(())
-                            })
-                            .unwrap(),
+                        lua_ctx.create_function(|_, ms: u64| {
+                            let sleep_time = time::Duration::from_millis(ms);
+                            thread::sleep(sleep_time);
+                            Ok(())
+                        })?,
                     ),
                     (
                         "isStopRequested",
-                        lua_ctx
-                            .create_function(|_, ()| Ok(rlua::Value::Boolean(false)))
-                            .unwrap(),
+                        lua_ctx.create_function(|_, ()| Ok(mlua::Value::Boolean(false)))?,
                     ),
                 ];
-                let api = lua_ctx.create_table_from(core_functions).unwrap();
-                globals.set("api", api).unwrap();
+                let api = lua_ctx.create_table_from(core_functions)?;
+                globals.set("api", api)?;
 
-                lua_ctx.load(&contents).exec().unwrap();
-            });
+                lua_ctx.load(&contents).exec()
+            };
+            if let Err(err) = run() {
+                // dropping thread_tx (with the closure) makes get() return an error
+                eprintln!("[{}] Lua script error: {}", NAME, err);
+            }
         });
     }
 }
@@ -270,7 +262,10 @@ impl PluginInputTrait for LuaExtraInput {
 
     fn get(&mut self) -> PluginResult<TraitData> {
         // wait on the channel until the LUA thread calls setScreen() which sends the data over the channel
-        let data_out: Vec<RGB> = self.rx.recv().unwrap();
+        let data_out: Vec<RGB> = match self.rx.recv() {
+            Ok(data) => data,
+            Err(_) => return plugin_err!("Lua script thread is not running"),
+        };
 
         let result = plugin_data!(data_out, {
             "width" => self.config.screen.width,

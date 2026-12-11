@@ -1,15 +1,16 @@
-use lightoros_plugin_base::*;
-use lightoros_plugin_base::input::CreateInputPluginResult;
-use serde_json::json;
 use dlopen::symbor::Library;
+use lightoros_plugin_base::input::CreateInputPluginResult;
+use lightoros_plugin_base::*;
 use once_cell::sync::Lazy;
+use serde_json::json;
 use std::path::PathBuf;
 
 static LIB_PATH: Lazy<PathBuf> = Lazy::new(test_cdylib::build_current_project);
 
-fn load_lib() -> Library {
+// leaked on purpose: objects created by the plugin (vtables, &'static str) must not outlive the library
+fn load_lib() -> &'static Library {
     let lib_path: PathBuf = LIB_PATH.to_path_buf();
-    dlopen::symbor::Library::open(&lib_path).unwrap()
+    Box::leak(Box::new(Library::open(&lib_path).unwrap()))
 }
 
 fn get_info() -> PluginInfo {
@@ -17,7 +18,6 @@ fn get_info() -> PluginInfo {
     let info_func = unsafe { lib.symbol::<fn() -> PluginInfo>("info").unwrap() };
     info_func()
 }
-
 
 fn call_create(config: &serde_json::Value) -> CreateInputPluginResult {
     let lib = load_lib();
@@ -27,8 +27,6 @@ fn call_create(config: &serde_json::Value) -> CreateInputPluginResult {
     };
     create_func(config)
 }
-
-
 
 #[test]
 fn test_get_info() {

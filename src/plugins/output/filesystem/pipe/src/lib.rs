@@ -77,7 +77,7 @@ impl PluginOutputTrait for FilesystemPipeOutput {
         if self.file.is_none() {
             // open pipe for writing only will block until the pipe is opened for reading on the other side
             let path = Path::new(&self.config.path);
-            let pipe_file = match OpenOptions::new().write(true).open(&path) {
+            let pipe_file = match OpenOptions::new().write(true).open(path) {
                 Ok(file) => file,
                 Err(err) => {
                     return plugin_err!("Error opening file '{}': {}", &self.config.path, err);

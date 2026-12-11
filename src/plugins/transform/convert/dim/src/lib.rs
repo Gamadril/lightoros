@@ -34,7 +34,7 @@ impl ConvertDimTransform {
 
     fn dim(&self, value: u8) -> u8 {
         let v = value as u16 * self.config.brightness as u16;
-        return (v / 100) as u8
+        (v / 100) as u8
     }
 }
 
