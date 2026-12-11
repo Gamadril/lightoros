@@ -9,6 +9,7 @@ src/
   jni/           Android bridge (only built for target_os = "android")
   plugins/base/  plugin interface shared by engine and plugins
   plugins/{input,output,transform}/...   one cdylib per plugin
+  plugins/input/grabber/screen/kde/protocols/   KWin screencast protocol (from plasma-wayland-protocols, LGPL-2.1-or-later)
 config/          example configurations
 ```
 
@@ -16,8 +17,9 @@ config/          example configurations
 
 ```
 cd src
-cargo build --workspace            # binary and all plugins end up in target/debug
-cargo test --workspace
+cargo build                        # binary and plugins end up in target/debug
+cargo test
+cargo build -p lightoros_input_grabber_screen_kde   # desktop plugin, needs libpipewire-0.3-dev and clang
 target/debug/lightoros_main -c ../config/config_effects.json
 ```
 

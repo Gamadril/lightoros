@@ -1,0 +1,33 @@
+===== KDE Screen Grabber
+Kind:: `KdeScreenGrabberInput`
+Config::
+[source]
+--
+{
+    monitor: integer (optional, default 0),
+    delay_frame: integer
+}
+--
+Description::
+Gets its screen data from KDE Plasma on Wayland using the KWin screencast protocol and PipeWire.
+`monitor` selects the monitor by index, ordered from left to right, then top to bottom.
+The available monitors are listed in the log (debug builds) and in the error message of an invalid index.
+The `delay_frame` parameter configures the minimum time in milliseconds between two frames.
+KWin only sends a new frame when the screen content changes.
+The full resolution is captured, use a resize transformation to reduce the data early in the pipe.
+
+KWin offers the screencast protocol only to programs it knows.
+Install a `.desktop` file, e.g. `~/.local/share/applications/lightoros.desktop`, with the absolute path of `lightoros_main` and run `kbuildsycoca6`:
+
+[source]
+--
+[Desktop Entry]
+Type=Application
+Name=Lightoros
+Exec=/path/to/lightoros_main
+NoDisplay=true
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1
+--
+
+The engine must run in the user's desktop session.
+Building the plugin requires the PipeWire development files (`libpipewire-0.3-dev`) and clang.
