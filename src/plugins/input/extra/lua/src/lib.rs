@@ -117,6 +117,7 @@ impl LuaExtraInput {
         self.rx = rx;
         let stop = self.stop.clone();
         let stop_sleep = self.stop.clone();
+        let stopped = self.stop.clone();
         let spawned = thread::Builder::new()
             .name(NAME.to_string())
             .spawn(move || {
@@ -258,9 +259,12 @@ impl LuaExtraInput {
 
                     lua_ctx.load(&contents).exec()
                 };
+                // dropping thread_tx (with the closure) makes get() return an error
                 if let Err(err) = run() {
-                    // dropping thread_tx (with the closure) makes get() return an error
-                    eprintln!("[{}] Lua script error: {}", NAME, err);
+                    // scripts are ended with an error on stop, that one is expected
+                    if !stopped.load(Ordering::SeqCst) {
+                        eprintln!("[{}] Lua script error: {}", NAME, err);
+                    }
                 }
             });
         match spawned {
