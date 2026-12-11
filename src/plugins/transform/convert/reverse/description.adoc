@@ -4,13 +4,13 @@ Config::
 [source]
 --
 {
-    keep_first: boolean
+    keep_first: boolean (optional, default false)
 }
 --
 Description::
 Reverses the order of elements.
 This plugin is mainly used to change the direction of LED data for an ambilight installation.
-If `keep_first` is set to true, the first value of input data is kept at it's position.
+If `keep_first` is set to true, the first value of the input data is kept at its position.
 
 [.float-group]
 .Output of conversion with `keep_first = false`
@@ -31,6 +31,3 @@ image::screen_reverse_fixed_first_new_indices.png[float="left",300]
 On the left image the numbers show the indices of input RGB values before the transformation.
 In the middle the indices belong to the elements transformed to make clear how the transformation is applied.
 Last image shows the indices of the output data after the transformation.
-
-
-

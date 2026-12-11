@@ -6,14 +6,15 @@ Config::
 {
     files: array[string],
     repeat: boolean,
-    delay_frame: number,
-    delay_file: number
+    delay_frame: integer,
+    delay_file: integer
 }
 --
 Description::
 Reads RGB data out of TPM2 files.
-`files` config parameter provides the list of absolute paths.
+`files` config parameter provides the list of file paths.
 If `repeat` is set to `true` the files will be played in a loop.
 With the `delay_frame` parameter you can specify a delay in milliseconds between the single TPM2 frames.
-`delay_file` parameter is used for a delay between the files in the list.
+`delay_file` parameter is used for a delay in milliseconds between the files in the list.
+Files that cannot be read are skipped.
 

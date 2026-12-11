@@ -4,18 +4,17 @@
 
 
 = Lightoros: Flexible LED engine
-Daniel Wiese(C) aka Gamadril 2021
-v 0.1, 19.01.2021
+Daniel Wiese(C) aka Gamadril
 :toc: left
 :toclevels: 4
 
 == Engine
-The lightoros engine handles messages coming from the input pipes and pass them to the output pipes.
+The lightoros engine handles messages coming from the input pipes and passes them to the output pipes.
 The connection for input data is of type N:1 - several input pipes use the same channel to send their data to the engine.
-If data is coming from several input pipes at the same time, the priority level of the pipe defines the processing order.
-The engine forwards it to output plugins.
+If data is coming from several input pipes at the same time, only the pipe with the highest priority is forwarded to the output pipes.
+A pipe with a lower priority takes over when the current pipe sent no data for `max_input_inactivity_period` milliseconds.
 The engine works with RGB color order.
-An image has it's origin at the top left corner.
+An image has its origin at the top left corner.
 
 == Pipes
 The lightoros engine works with pipes to get data from some kind of input and forwards it to other components acting as output.
@@ -24,12 +23,12 @@ The lightoros engine can handle several input pipes and send received data to se
 In that case all output pipes will get the same data.
 
 === Input Pipes
-An input pipe has exactly one input source (<<Input>>) as first member of the pipe and might have optional members for modifing data (<<Transform>>) before passing it to the engine.
+An input pipe has exactly one input source (<<Input>>) as first member of the pipe and might have optional members for modifying data (<<Transform>>) before passing it to the engine.
 For example when using lightoros for an ambilight installation it makes sense to resize an image created by the screen grabber to reduce the data size before passing it to the engine.
 Each input pipe runs in its own thread.
 
 === Output Pipes
-An output pipe has exactly one output plugin as last member of the pipe and might also have optional members for modifing data (<<Transform>>) before the output plugin consumes it.
+An output pipe has exactly one output plugin as last member of the pipe and might also have optional members for modifying data (<<Transform>>) before the output plugin consumes it.
 Each output pipe runs in its own thread.
 
 == Plugins
@@ -38,7 +37,7 @@ There are 3 types of plugins: <<Input>>, <<Output>> and <<Transform>>.
 Below is the list of currently available plugins.
 
 === Input
-Input plugins are responsible for providing some usefull data.
+Input plugins are responsible for providing some useful data.
 In most cases it's some kind of RGB data.
 Input plugins are always the first member of an input pipe.
 
@@ -64,11 +63,11 @@ include::{plugins_dir}/input/grabber/remote/unix/description.adoc[]
 
 === Output
 Output plugins are responsible for consuming processed RGB data.
-It could be a LED stripe, a file or something else.
+It could be an LED strip, a file or something else.
 Output plugins are always at the last place in an output pipe.
 
 ==== File System
-File System plugins write the RGB data to file system.
+File System plugins write the RGB data to the file system.
 
 include::{plugins_dir}/output/filesystem/pipe/description.adoc[]
 
@@ -116,31 +115,31 @@ include::{plugins_dir}/transform/resize/image/description.adoc[]
 Some useful information for plugin development.
 
 === Remote grabber
-Remote grabbers are separate application/processes running outside the lightoros engine.
+Remote grabbers are separate applications running outside the lightoros engine.
 They are responsible for grabbing frames from a video source and sending them to the engine.
 There are two types of remote grabbers: `Unidirectional` and `Bidirectional`.
 Bidirectional grabbers are using a two-way communication channel.
-They not only send frame data to the engine, but also receive commands from it.
+They do not only send frame data to the engine, but also receive commands from it.
 Unidirectional grabbers are using a one-way communication channel - they can only send data to the engine.
 
 ==== Protocol
 ===== Frame Content
 Each data packet contains additional information about data length and the resolution of the frame.
-It starts with the data length (not packet length) followed by the width and height of the frame and the frame data itslef.
-Frame data is sent in RGB format using 24 bits per value.
+It starts with the data length (not packet length) followed by the width and height of the frame and the frame data itself.
+Frame data is sent in RGB format using 24 bits per pixel, row by row starting at the top left corner.
 
 .Frame data packet format
 [cols="2,2,7",options="header"]
 |===
 |Block | Size | Description
-|Data length | 4 bytes | Size of the data packet 
+|Data length | 4 bytes | Number of bytes following this field (width, height and frame content)
 |Frame width | 2 bytes | Width of the screen frame
 |Frame height | 2 bytes | Height of the screen frame
 |Frame content | * | Raw frame RGB data, 1 byte per color.
 |===
-`Packet length = sizeof(Frame content) + 8`
+`Data length = sizeof(Frame content) + 4`, `Packet length = sizeof(Frame content) + 8`
 
-All values have Big Endian byte order.
+All values have big-endian byte order, also in the control commands below.
 
 ===== Size Control Command
 The engine can tell the grabber the frame resolution it should send to the engine.
@@ -149,24 +148,23 @@ The engine can tell the grabber the frame resolution it should send to the engin
 [cols="2,2,7",options="header"]
 |===
 |Block | Size | Description
-|Data length | 2 bytes | Size of the command data
-|Command | 1 byte | 0x10 for size control command
+|Data length | 2 bytes | Number of bytes following this field, always 5
+|Command | 1 byte | 0x20 for size control command
 |Frame width | 2 bytes | Width of the screen frame
 |Frame height | 2 bytes | Height of the screen frame
 |===
 
 ===== Name Control Command
-The engine can tell the grabber the name of the engine.
+The engine tells the grabber its client name (`client_name` config parameter).
 It might be used by the grabber to show the user the name of the connected engine.
 
 .Name control command packet format
 [cols="2,2,7",options="header"]
 |===
 |Block | Size | Description
-|Packet length | 2 bytes | Size of the command data
-|Command | 1 byte | 0x20 for name control command
+|Data length | 2 bytes | Number of bytes following this field (name length + 1)
+|Command | 1 byte | 0x10 for name control command
 |Name | * | Name of the client UTF-8 encoded
 |===
 
-
-
+The engine sends the name command followed by the size command right after connecting.

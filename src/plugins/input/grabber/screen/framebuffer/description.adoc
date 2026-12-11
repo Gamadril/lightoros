@@ -9,7 +9,8 @@ Config::
 }
 --
 Description::
-Gets its screen data from a linux framebuffer.
+Gets its screen data from a Linux framebuffer.
+Only color depths of 24 or 32 bits per pixel are supported.
 The `path` parameter provides the path to the framebuffer device (e.g. `/dev/fb0`).
-The `delay_frame` parameter configures the time to wait before grabbing the next frame.
-Too small values may directyl affect the CPU usage.
+The `delay_frame` parameter configures the time in milliseconds to wait before grabbing the next frame.
+Too small values directly increase the CPU usage.

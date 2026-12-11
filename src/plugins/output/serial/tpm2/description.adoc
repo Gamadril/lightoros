@@ -1,11 +1,11 @@
-===== Serial TPM2 
+===== Serial TPM2
 Kind:: `SerialOutputTPM2`
 Config::
 [source]
 --
 {
     port: string,
-    baud_rate: number (optional, default 115200)
+    baud_rate: integer (optional, default 115200)
 }
 --
 Description::
