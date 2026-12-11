@@ -512,6 +512,7 @@ version = "0.1.0"
 dependencies = [
  "libloading",
  "lightoros_plugin_base",
+ "serde",
  "serde_json",
  "test-cdylib",
 ]

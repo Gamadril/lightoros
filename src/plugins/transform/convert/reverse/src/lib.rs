@@ -1,9 +1,19 @@
+use serde::Deserialize;
+
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 
 const NAME: &str = "ConvertReverseTransform";
 
-struct ConvertReverseTransform {}
+#[derive(Deserialize, Debug)]
+struct Config {
+    #[serde(default)]
+    keep_first: bool,
+}
+
+struct ConvertReverseTransform {
+    config: Config,
+}
 
 impl std::fmt::Display for ConvertReverseTransform {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -12,34 +22,41 @@ impl std::fmt::Display for ConvertReverseTransform {
 }
 
 impl ConvertReverseTransform {
-    fn create(_config: &serde_json::Value) -> CreateTransformPluginResult {
-        let plugin = ConvertReverseTransform {};
+    fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
+        let config = plugin_config_or_return!(config.clone());
+        let plugin = ConvertReverseTransform { config };
         Ok(Box::new(plugin))
     }
 }
 
 impl PluginTransformTrait for ConvertReverseTransform {
     fn transform(&self, data: &Frame) -> PluginResult<Frame> {
-        let mut rgb_data = data.rgb().to_vec();
-        if rgb_data.len() < 3 {
-            return Ok(Frame::strip(rgb_data)); // first pixel stays, nothing to swap
-        }
-        let mut last = rgb_data.len() - 1;
-        let mut first = 1;
-
-        while first < last {
-            let f = rgb_data[first];
-            let l = rgb_data[last];
-            rgb_data[last] = f;
-            rgb_data[first] = l;
-            first += 1;
-            last -= 1;
-        }
-
-        let result = Frame::strip(rgb_data);
-
-        Ok(result)
+        let mut pixels = data.rgb().to_vec();
+        let skip = usize::from(self.config.keep_first).min(pixels.len());
+        pixels[skip..].reverse();
+        Ok(Frame::strip(pixels))
     }
 }
 
 export_plugin!(transform, NAME, ConvertReverseTransform::create);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reverse(keep_first: bool, reds: &[u8]) -> Vec<u8> {
+        let plugin = ConvertReverseTransform {
+            config: Config { keep_first },
+        };
+        let rgb = reds.iter().map(|&r| RGB { r, g: 0, b: 0 }).collect();
+        let frame = plugin.transform(&Frame::strip(rgb)).unwrap();
+        frame.rgb().iter().map(|p| p.r).collect()
+    }
+
+    #[test]
+    fn reverses_pixels() {
+        assert_eq!(reverse(false, &[1, 2, 3]), vec![3, 2, 1]);
+        assert_eq!(reverse(true, &[1, 2, 3]), vec![1, 3, 2]);
+        assert!(reverse(true, &[]).is_empty());
+    }
+}
