@@ -21,6 +21,9 @@ impl ConvertReverseTransform {
 impl PluginTransformTrait for ConvertReverseTransform {
     fn transform(&self, data: &Frame) -> PluginResult<Frame> {
         let mut rgb_data = data.rgb().to_vec();
+        if rgb_data.len() < 3 {
+            return Ok(Frame::strip(rgb_data)); // first pixel stays, nothing to swap
+        }
         let mut last = rgb_data.len() - 1;
         let mut first = 1;
 

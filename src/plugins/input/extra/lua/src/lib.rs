@@ -198,60 +198,64 @@ impl LuaExtraInput {
                     globals.set("color", color)?;
                     globals.set("args", args)?;
 
-                    let core_functions: Vec<(&str, Function)> =
-                        vec![
-                    (
-                        "setScreen",
-                        lua_ctx.create_function(move |_, screen: Vec<Vec<LRGB>>| {
-                            let width = screen.len();
-                            let height = screen[0].len();
+                    let core_functions: Vec<(&str, Function)> = vec![
+                        (
+                            "setScreen",
+                            lua_ctx.create_function(move |_, screen: Vec<Vec<LRGB>>| {
+                                let width = screen.len();
+                                let height = screen.first().map_or(0, Vec::len);
 
-                            if width != screen_width || height != screen_height {
-                                return Err(mlua::Error::RuntimeError(format!(
-                                    "Screen size does not match. Expected: {}x{}, got: {}x{}",
-                                    screen_width, screen_height, width, height
-                                )));
-                            }
-
-                            let mut out: Vec<RGB> = Vec::with_capacity(width * height);
-                            for i in 0..height {
-                                for j in 0..width {
-                                    let dot = screen[j][i];
-                                    out.push(RGB {
-                                        r: dot.r,
-                                        g: dot.g,
-                                        b: dot.b,
-                                    });
+                                if width != screen_width
+                                    || screen.iter().any(|column| column.len() != screen_height)
+                                {
+                                    return Err(mlua::Error::RuntimeError(format!(
+                                        "Screen size does not match. Expected: {}x{}, got: {}x{}",
+                                        screen_width, screen_height, width, height
+                                    )));
                                 }
-                            }
 
-                            if thread_tx.send(out).is_err() {
-                                // plugin is gone, abort the script
-                                return Err(mlua::Error::RuntimeError("stopped".to_string()));
-                            }
-                            Ok(())
-                        })?,
-                    ),
-                    (
-                        "sleep",
-                        lua_ctx.create_function(move |_, ms: u64| {
-                            // sleep in slices to react to stop requests, abort the script when stopped
-                            let deadline = Instant::now() + Duration::from_millis(ms);
-                            while Instant::now() < deadline {
-                                if stop_sleep.load(Ordering::SeqCst) {
+                                let mut out: Vec<RGB> = Vec::with_capacity(width * height);
+                                for i in 0..height {
+                                    for j in 0..width {
+                                        let dot = screen[j][i];
+                                        out.push(RGB {
+                                            r: dot.r,
+                                            g: dot.g,
+                                            b: dot.b,
+                                        });
+                                    }
+                                }
+
+                                if thread_tx.send(out).is_err() {
+                                    // plugin is gone, abort the script
                                     return Err(mlua::Error::RuntimeError("stopped".to_string()));
                                 }
-                                let left = deadline.saturating_duration_since(Instant::now());
-                                thread::sleep(left.min(Duration::from_millis(50)));
-                            }
-                            Ok(())
-                        })?,
-                    ),
-                    (
-                        "isStopRequested",
-                        lua_ctx.create_function(move |_, ()| Ok(stop.load(Ordering::SeqCst)))?,
-                    ),
-                ];
+                                Ok(())
+                            })?,
+                        ),
+                        (
+                            "sleep",
+                            lua_ctx.create_function(move |_, ms: u64| {
+                                // sleep in slices to react to stop requests, abort the script when stopped
+                                let deadline = Instant::now() + Duration::from_millis(ms);
+                                while Instant::now() < deadline {
+                                    if stop_sleep.load(Ordering::SeqCst) {
+                                        return Err(mlua::Error::RuntimeError(
+                                            "stopped".to_string(),
+                                        ));
+                                    }
+                                    let left = deadline.saturating_duration_since(Instant::now());
+                                    thread::sleep(left.min(Duration::from_millis(50)));
+                                }
+                                Ok(())
+                            })?,
+                        ),
+                        (
+                            "isStopRequested",
+                            lua_ctx
+                                .create_function(move |_, ()| Ok(stop.load(Ordering::SeqCst)))?,
+                        ),
+                    ];
                     let api = lua_ctx.create_table_from(core_functions)?;
                     globals.set("api", api)?;
 

@@ -37,6 +37,18 @@ impl PluginTransformTrait for CropImageFixedTransform {
 
         let src_width: usize = data.width();
         let src_height: usize = data.height();
+        let c = &self.config;
+        if c.left + c.right >= src_width || c.top + c.bottom >= src_height {
+            return plugin_err!(
+                "Crop {}/{}/{}/{} (left/right/top/bottom) is larger than frame {}x{}",
+                c.left,
+                c.right,
+                c.top,
+                c.bottom,
+                src_width,
+                src_height
+            );
+        }
 
         let width = src_width - self.config.left - self.config.right;
         let height = src_height - self.config.top - self.config.bottom;

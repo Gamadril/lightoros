@@ -154,7 +154,7 @@ fn load(path: &Path) -> PluginResult<(String, PluginKind, Library)> {
     // Safety: the symbol is a plain u32 static exported by export_plugin!
     let version = match unsafe { lib.get::<*const u32>(b"LIGHTOROS_API_VERSION") } {
         Ok(version) => unsafe { **version },
-        Err(_) => return plugin_err!("no API version, plugin too old"),
+        Err(_) => return plugin_err!("no API version (too old or not built for this platform)"),
     };
     if version != API_VERSION {
         return plugin_err!(

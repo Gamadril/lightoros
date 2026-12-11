@@ -30,42 +30,51 @@ fn main() {
 
     let plugin_folder = match args.plugins_dir {
         Some(dir) => dir,
-        None => {
-            let mut exepath = std::env::current_exe().unwrap();
-            exepath.pop();
-            exepath.into_os_string().into_string().unwrap()
-        }
+        None => match exe_folder() {
+            Some(dir) => dir,
+            None => {
+                eprintln!("Cannot determine the folder of the executable, use --plugins_dir");
+                std::process::exit(1);
+            }
+        },
     };
 
     let mut engine = LightorosEngine::new();
-    engine
-        .start(config_str.clone(), plugin_folder.clone())
-        .unwrap();
+    if let Err(err) = engine.start(config_str.clone(), plugin_folder.clone()) {
+        eprintln!("Error starting engine: {}", err);
+        std::process::exit(1);
+    }
 
-    println!("Will loop");
-    loop {
-        let mut guess = String::new();
-
-        let read = std::io::stdin()
-            .read_line(&mut guess)
-            .expect("Failed to read line");
-        if read == 0 {
-            // stdin closed (e.g. running as a service): keep the engine running without busy-looping
-            std::thread::park();
-            continue;
-        }
-
-        let input = guess.trim();
-        println!("CMD: {}", input);
-
-        if input == "stop" {
-            println!("Stopping engine");
-            engine.stop().unwrap()
-        } else if input == "start" {
-            println!("Starting engine");
-            engine
-                .start(config_str.clone(), plugin_folder.clone())
-                .unwrap()
+    // commands on stdin: "stop", "start"
+    for line in std::io::stdin().lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(err) => {
+                eprintln!("Error reading command: {}", err);
+                break;
+            }
+        };
+        let result = match line.trim() {
+            "stop" => engine.stop(),
+            "start" => engine.start(config_str.clone(), plugin_folder.clone()),
+            "" => Ok(()),
+            other => {
+                eprintln!("Unknown command '{}', use 'start' or 'stop'", other);
+                Ok(())
+            }
+        };
+        if let Err(err) = result {
+            eprintln!("{}", err);
         }
     }
+
+    // stdin closed (e.g. running as a service): keep the engine running
+    loop {
+        std::thread::park();
+    }
+}
+
+fn exe_folder() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    exe.parent()?.to_str().map(str::to_string)
 }

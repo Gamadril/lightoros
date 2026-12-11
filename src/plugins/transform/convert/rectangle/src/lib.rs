@@ -35,6 +35,13 @@ impl PluginTransformTrait for ConvertRectangleTransform {
 
         let src_width: usize = data.width();
         let src_height: usize = data.height();
+        if src_width < 2 || src_height < 2 {
+            return plugin_err!(
+                "Frame {}x{} too small, at least 2x2 needed",
+                src_width,
+                src_height
+            );
+        }
 
         let size = if self.config.drop_corners {
             (src_width - 2) * 2 + (src_height - 2) * 2

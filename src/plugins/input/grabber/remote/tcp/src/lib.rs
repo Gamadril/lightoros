@@ -13,6 +13,7 @@ const CMD_NAME: u8 = 0x10;
 
 #[derive(Deserialize, Debug)]
 struct Config {
+    #[serde(alias = "name")]
     client_name: String,
     address: String,
     port: u16,

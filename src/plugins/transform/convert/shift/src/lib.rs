@@ -34,6 +34,9 @@ impl PluginTransformTrait for ConvertShiftTransform {
         let rgb_data = data.rgb();
 
         let out_size = rgb_data.len();
+        if out_size == 0 {
+            return Ok(Frame::strip(Vec::new()));
+        }
         let mut data_out: Vec<RGB> = Vec::with_capacity(out_size);
 
         for i in 0..out_size {

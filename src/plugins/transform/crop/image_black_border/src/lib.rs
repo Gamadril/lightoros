@@ -37,66 +37,29 @@ impl CropImageBlackBorderTransform {
 
 impl PluginTransformTrait for CropImageBlackBorderTransform {
     fn transform(&self, data: &Frame) -> PluginResult<Frame> {
-        let rgb_data = data.rgb();
-        let src_width: usize = data.width();
-        let src_height: usize = data.height();
-        let mut crop_top: i32 = -1;
-        let mut crop_bottom: i32 = -1;
-        let mut crop_left: i32 = -1;
-        let mut crop_right: i32 = -1;
-
-        for y in 0..src_height / 2 {
-            let pixel_top: &RGB = &rgb_data[src_width * y + src_width / 2];
-            let pixel_bottom: &RGB = &rgb_data[src_width * (src_height - 1 - y) + src_width / 2];
-
-            if !self.is_black(pixel_top) && crop_top < 0 {
-                crop_top = y as i32;
-            }
-
-            if !self.is_black(pixel_bottom) && crop_bottom < 0 {
-                crop_bottom = (src_height - y) as i32;
-            }
-
-            if crop_top >= 0 && crop_bottom >= 0 {
-                break;
-            }
+        let rgb = data.rgb();
+        let (width, height) = (data.width(), data.height());
+        if rgb.is_empty() {
+            return Ok(data.clone());
         }
 
-        for x in 0..src_width / 2 {
-            let pixel_left: &RGB = &rgb_data[src_width * (src_height / 2) + x];
-            let pixel_right: &RGB = &rgb_data[src_width * (src_height / 2) + (src_width - 1 - x)];
+        // borders are detected on the middle column and the middle row
+        let column = |y: usize| &rgb[y * width + width / 2];
+        let row = |x: usize| &rgb[(height / 2) * width + x];
+        let top = (0..height).find(|&y| !self.is_black(column(y)));
+        let bottom = (0..height).rev().find(|&y| !self.is_black(column(y)));
+        let left = (0..width).find(|&x| !self.is_black(row(x)));
+        let right = (0..width).rev().find(|&x| !self.is_black(row(x)));
 
-            if !self.is_black(pixel_left) && crop_left < 0 {
-                crop_left = x as i32;
-            }
+        let (Some(top), Some(bottom), Some(left), Some(right)) = (top, bottom, left, right) else {
+            return Ok(data.clone()); // black frame, nothing to crop
+        };
 
-            if !self.is_black(pixel_right) && crop_right < 0 {
-                crop_right = (src_width - x) as i32;
-            }
-
-            if crop_left >= 0 && crop_right >= 0 {
-                break;
-            }
+        let mut data_out = Vec::with_capacity((right + 1 - left) * (bottom + 1 - top));
+        for y in top..=bottom {
+            data_out.extend_from_slice(&rgb[y * width + left..=y * width + right]);
         }
-
-        let width = crop_right - crop_left;
-        let height = crop_bottom - crop_top;
-        let mut data_out: Vec<RGB> = Vec::with_capacity((width * height) as usize);
-
-        for y in crop_top..crop_bottom {
-            for x in crop_left..crop_right {
-                let pixel: &RGB = &rgb_data[(width * y + x) as usize];
-                data_out.push(RGB {
-                    r: pixel.r,
-                    g: pixel.g,
-                    b: pixel.b,
-                });
-            }
-        }
-
-        let result = Frame::image(data_out, width as usize, height as usize)?;
-
-        Ok(result)
+        Frame::image(data_out, right + 1 - left, bottom + 1 - top)
     }
 }
 

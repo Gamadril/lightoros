@@ -94,7 +94,11 @@ impl OutputPipe {
             transformed = match transformation.transform(input) {
                 Ok(frame) => Some(frame),
                 Err(err) => {
-                    return plugin_err!("Failed transforming data in '{}': {}", transformation, err);
+                    return plugin_err!(
+                        "Failed transforming data in '{}': {}",
+                        transformation,
+                        err
+                    );
                 }
             };
         }

@@ -253,3 +253,40 @@ macro_rules! print_image {
         }
     }};
 }
+
+/// TPM2 data frame: 0xC9 0xDA, u16 data size, pixels as G R B, 0x36.
+pub fn tpm2_frame(rgb: &[RGB]) -> PluginResult<Vec<u8>> {
+    let size = rgb.len() * 3;
+    if size > u16::MAX as usize {
+        return plugin_err!("Frame too large for TPM2: {} bytes", size);
+    }
+    let mut out = Vec::with_capacity(size + 5);
+    out.extend_from_slice(&[0xC9, 0xDA]);
+    out.extend_from_slice(&(size as u16).to_be_bytes());
+    for pixel in rgb {
+        out.extend_from_slice(&[pixel.g, pixel.r, pixel.b]);
+    }
+    out.push(0x36);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_size_must_match() {
+        let pixel = RGB { r: 1, g: 2, b: 3 };
+        assert!(Frame::image(vec![pixel; 6], 3, 2).is_ok());
+        assert!(Frame::image(vec![pixel; 5], 3, 2).is_err());
+        assert!(Frame::image(Vec::new(), usize::MAX, 2).is_err());
+        assert_eq!(Frame::strip(vec![pixel; 4]).width(), 4);
+    }
+
+    #[test]
+    fn tpm2_frame_encoding() {
+        let out = tpm2_frame(&[RGB { r: 1, g: 2, b: 3 }]).unwrap();
+        assert_eq!(out, vec![0xC9, 0xDA, 0, 3, 2, 1, 3, 0x36]);
+        assert!(tpm2_frame(&vec![RGB { r: 0, g: 0, b: 0 }; 30000]).is_err());
+    }
+}

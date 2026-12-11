@@ -9,6 +9,7 @@ edition.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 lightoros_plugin_base = { workspace = true, features = ["input"] }
+libc.workspace = true
 
 [dev-dependencies]
 test-cdylib.workspace = true

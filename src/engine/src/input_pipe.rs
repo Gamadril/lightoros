@@ -108,7 +108,11 @@ impl InputPipe {
             frame = match transformation.transform(&frame) {
                 Ok(frame) => frame,
                 Err(err) => {
-                    return plugin_err!("Failed transforming data in '{}': {}", transformation, err);
+                    return plugin_err!(
+                        "Failed transforming data in '{}': {}",
+                        transformation,
+                        err
+                    );
                 }
             };
         }

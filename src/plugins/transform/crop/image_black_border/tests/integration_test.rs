@@ -145,11 +145,37 @@ fn test_detect_borders_on_test_image() {
     }
 
     image::save_buffer(
-        "tests/test_image_cropped.png",
+        std::env::temp_dir().join("lightoros_test_image_cropped.png"),
         buffer.as_ref(),
         width_output as u32,
         height_output as u32,
         image::ColorType::Rgb8,
     )
     .unwrap();
+}
+
+#[test]
+fn test_crop_left_right_keeps_content() {
+    let plugin = call_create(&json!({ "threshold": 20 })).unwrap();
+    // 6x4, black columns 0 and 5, content pixel value = x
+    let mut rgb = Vec::new();
+    for _y in 0..4 {
+        for x in 0..6u8 {
+            let v = if x == 0 || x == 5 { 0 } else { 100 + x };
+            rgb.push(RGB { r: v, g: 0, b: 0 });
+        }
+    }
+    let result = plugin.transform(&Frame::image(rgb, 6, 4).unwrap()).unwrap();
+    assert_eq!((result.width(), result.height()), (4, 4));
+    let reds: Vec<u8> = result.rgb().iter().map(|p| p.r).collect();
+    assert_eq!(&reds[..4], &[101, 102, 103, 104]);
+    assert_eq!(&reds[12..], &[101, 102, 103, 104]);
+}
+
+#[test]
+fn test_black_frame_is_unchanged() {
+    let plugin = call_create(&json!({ "threshold": 20 })).unwrap();
+    let frame = Frame::image(vec![RGB { r: 0, g: 0, b: 0 }; 12], 4, 3).unwrap();
+    let result = plugin.transform(&frame).unwrap();
+    assert_eq!((result.width(), result.height()), (4, 3));
 }

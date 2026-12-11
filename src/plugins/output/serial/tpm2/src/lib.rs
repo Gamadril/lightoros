@@ -49,7 +49,10 @@ impl PluginOutputTrait for SerialTpm2Output {
 
     fn send(&mut self, data: &Frame) -> PluginResult<()> {
         if self.serial.is_none() {
-            match serialport::new(&self.config.port, self.config.baud_rate).open() {
+            match serialport::new(&self.config.port, self.config.baud_rate)
+                .timeout(POLL_TIMEOUT)
+                .open()
+            {
                 Ok(serial) => self.serial = Some(serial),
                 Err(err) => {
                     return plugin_err!(
@@ -61,21 +64,7 @@ impl PluginOutputTrait for SerialTpm2Output {
             }
         }
 
-        let rgb_data = data.rgb();
-        let out_size = rgb_data.len() * 3;
-
-        let mut out: Vec<u8> = Vec::with_capacity(out_size + 5);
-        out.push(0xC9);
-        out.push(0xDA);
-        out.push(((out_size >> 8) & 0xFF) as u8);
-        out.push((out_size & 0xFF) as u8);
-
-        for rgb in rgb_data {
-            out.push(rgb.g);
-            out.push(rgb.r);
-            out.push(rgb.b);
-        }
-        out.push(0x36);
+        let out = tpm2_frame(data.rgb())?;
 
         let Some(serial) = self.serial.as_mut() else {
             return plugin_err!("Serial port '{}' is not open", self.config.port);

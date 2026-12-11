@@ -23,6 +23,9 @@ impl std::fmt::Display for ResizeImageTransform {
 impl ResizeImageTransform {
     fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
         let config = plugin_config_or_return!(config.clone());
+        if config.width == 0 || config.height == 0 {
+            return plugin_err!("Invalid size {}x{}", config.width, config.height);
+        }
 
         let plugin = ResizeImageTransform { config };
         Ok(Box::new(plugin))
@@ -35,6 +38,9 @@ impl PluginTransformTrait for ResizeImageTransform {
 
         let src_width: usize = data.width();
         let src_height: usize = data.height();
+        if rgb_data.is_empty() {
+            return plugin_err!("Cannot resize an empty frame");
+        }
 
         // resize using nearest neighbour
         let width_ratio: f32 = src_width as f32 / self.config.width as f32;
