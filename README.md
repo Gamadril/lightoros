@@ -3,7 +3,7 @@
 LED engine written in Rust. It reads color data from inputs (screen grabbers, effects, files),
 runs it through transformations and sends it to LED controllers, e.g. for an ambilight behind a display.
 
-Status: proof of concept.
+Status: alpha. The engine and plugins work and are tested, there are no prebuilt releases yet.
 
 ## How it works
 
