@@ -56,7 +56,11 @@ impl PluginTransformTrait for ResizeImageTransform {
             }
         }
 
-        let result = Frame::image(data_out, self.config.width as usize, self.config.height as usize)?;
+        let result = Frame::image(
+            data_out,
+            self.config.width as usize,
+            self.config.height as usize,
+        )?;
 
         Ok(result)
     }

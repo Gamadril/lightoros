@@ -2,6 +2,8 @@ use libloading::Library;
 use lightoros_plugin_base::output::CreateOutputPluginResult;
 use lightoros_plugin_base::*;
 use serde_json::json;
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::sync::LazyLock;
 
 // static, never dropped: objects created by the plugin (vtables, &'static str) must not outlive the library
@@ -83,13 +85,21 @@ fn test_create_with_send() {
         out.push(RGB { r: 255, g: 0, b: 0 })
     }
     let data = Frame::strip(out);
-    // send will blocks, create a reader in a separate thread
-    std::thread::spawn(|| {
-        let _file = std::fs::File::open("./pipe_file_2").unwrap();
-        // keep open for 1 second
-        std::thread::sleep(std::time::Duration::from_millis(1000));
-    });
-    let res = plugin.send(&data);
-    assert!(res.is_ok());
+
+    // no reader: fails right away instead of blocking
+    assert!(plugin.send(&data).is_err());
+
+    // with reader (non-blocking open of the read side does not wait for a writer)
+    let mut reader = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open("./pipe_file_2")
+        .unwrap();
+    assert!(plugin.send(&data).is_ok());
+
+    let mut received = [0u8; 35];
+    reader.read_exact(&mut received).unwrap();
+    assert_eq!(&received[..5], &[0xC9, 0xDA, 0, 30, 0]);
+    assert_eq!(received[34], 0x36);
     std::fs::remove_file("./pipe_file_2").unwrap();
 }

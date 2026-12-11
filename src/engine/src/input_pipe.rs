@@ -98,7 +98,8 @@ impl InputPipe {
                 while !should_stop.load(Ordering::SeqCst) {
                     // get data from input
                     let mut data_in = match input.get() {
-                        Ok(data) => data,
+                        Ok(Some(data)) => data,
+                        Ok(None) => continue,
                         Err(err) => {
                             eprintln!("[{}] Failed getting data from '{}'. sleeping", name, err);
                             std::thread::sleep(Duration::from_millis(5000));

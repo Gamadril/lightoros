@@ -85,7 +85,7 @@ impl PluginInputTrait for FramebufferScreenGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<Frame> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         let fb = match OpenOptions::new().read(true).open(&self.config.path) {
             Ok(fb) => fb,
             Err(err) => {
@@ -140,7 +140,7 @@ impl PluginInputTrait for FramebufferScreenGrabberInput {
         std::thread::sleep(std::time::Duration::from_millis(self.config.delay_frame));
 
         let result = Frame::image(data_out, vinfo.xres as usize, vinfo.yres as usize)?;
-        Ok(result)
+        Ok(Some(result))
     }
 }
 

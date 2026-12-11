@@ -80,7 +80,7 @@ impl PluginInputTrait for OsxScreenGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<Frame> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         let mut disp_image = unsafe { CGDisplayCreateImage(self.display) };
 
         // display probably lost, use main display
@@ -118,7 +118,7 @@ impl PluginInputTrait for OsxScreenGrabberInput {
         std::thread::sleep(std::time::Duration::from_millis(self.config.delay_frame));
 
         let result = Frame::image(data_out, width as usize, height as usize)?;
-        Ok(result)
+        Ok(Some(result))
     }
 }
 

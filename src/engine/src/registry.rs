@@ -180,12 +180,19 @@ mod tests {
     fn skips_invalid_plugin_files() {
         let dir = std::env::temp_dir().join(format!("lightoros_registry_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = format!("liblightoros_input_broken.{}", std::env::consts::DLL_EXTENSION);
+        let file = format!(
+            "liblightoros_input_broken.{}",
+            std::env::consts::DLL_EXTENSION
+        );
         std::fs::write(dir.join(file), b"not a library").unwrap();
 
         let registry = Registry::scan(dir.to_str().unwrap()).unwrap();
         assert!(registry.plugins.is_empty());
-        assert!(registry.create_input("broken", &serde_json::Value::Null).is_err());
+        assert!(
+            registry
+                .create_input("broken", &serde_json::Value::Null)
+                .is_err()
+        );
         assert!(Registry::scan("/nonexistent/lightoros").is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();

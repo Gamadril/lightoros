@@ -50,13 +50,14 @@ impl PluginInputTrait for FilesystemInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<Frame> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         if self.config.files.is_empty() {
             return plugin_err!("File list empty");
         }
 
         if self.file_index == self.config.files.len() {
             self.file_index = 0;
+            // ponytail: stopping waits for the configured delays, keep them short or track a deadline instead
             thread::sleep(Duration::from_millis(self.config.delay_file));
         }
 
@@ -112,7 +113,7 @@ impl PluginInputTrait for FilesystemInput {
         }
 
         let result = Frame::strip(data_out);
-        Ok(result)
+        Ok(Some(result))
     }
 }
 

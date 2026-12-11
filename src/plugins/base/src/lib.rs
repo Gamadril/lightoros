@@ -17,6 +17,9 @@ pub type PluginResult<T> = Result<T, PluginError>;
 /// Exported by each plugin as `LIGHTOROS_API_VERSION` and checked before any plugin code is called.
 pub const API_VERSION: u32 = 2;
 
+/// Upper bound for blocking calls inside plugins, see `PluginInputTrait::get`.
+pub const POLL_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
 #[cfg(feature = "input")]
 pub mod input {
     use crate::*;
@@ -25,7 +28,9 @@ pub mod input {
 
     pub trait PluginInputTrait: Send + Display {
         fn init(&mut self) -> PluginResult<()>;
-        fn get(&mut self) -> PluginResult<Frame>;
+        /// Returns the next frame, or `None` if there is none yet.
+        /// Must return within about `POLL_TIMEOUT`, never block forever: the pipe checks for stop requests in between.
+        fn get(&mut self) -> PluginResult<Option<Frame>>;
     }
 }
 
@@ -37,6 +42,7 @@ pub mod output {
 
     pub trait PluginOutputTrait: Send + Display {
         fn init(&mut self) -> PluginResult<()>;
+        /// Sends a frame. Must not block forever, e.g. drop the frame and return an error instead.
         fn send(&mut self, data: &Frame) -> PluginResult<()>;
     }
 }

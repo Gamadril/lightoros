@@ -1,6 +1,5 @@
 use serde::Deserialize;
 
-
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 

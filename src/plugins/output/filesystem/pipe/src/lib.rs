@@ -1,11 +1,9 @@
 use std::ffi::CString;
 use std::fs::File;
 use std::fs::OpenOptions;
-use std::io::Error;
 use std::io::prelude::*;
-use std::os::raw::{c_char, c_int, c_ushort};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-
 
 use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
@@ -59,9 +57,10 @@ impl PluginOutputTrait for FilesystemPipeOutput {
         }
 
         let path: CString = CString::new(self.config.path.as_bytes()).unwrap();
-        let result = unsafe { mkfifo(path.as_ptr(), 0o644) };
+        // Safety: valid C string
+        let result = unsafe { libc::mkfifo(path.as_ptr(), 0o644) };
         if result != 0 {
-            let err = Error::last_os_error();
+            let err = std::io::Error::last_os_error();
             return plugin_err!(
                 "Failed to create named pipe '{}': {}",
                 &self.config.path,
@@ -74,9 +73,13 @@ impl PluginOutputTrait for FilesystemPipeOutput {
 
     fn send(&mut self, data: &Frame) -> PluginResult<()> {
         if self.file.is_none() {
-            // open pipe for writing only will block until the pipe is opened for reading on the other side
+            // non-blocking: fails right away while there is no reader, instead of waiting for one
             let path = Path::new(&self.config.path);
-            let pipe_file = match OpenOptions::new().write(true).open(path) {
+            let pipe_file = match OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(path)
+            {
                 Ok(file) => file,
                 Err(err) => {
                     return plugin_err!("Error opening file '{}': {}", &self.config.path, err);
@@ -113,13 +116,12 @@ impl PluginOutputTrait for FilesystemPipeOutput {
             return plugin_err!("Unsupported protocol '{}'", self.config.protocol);
         }
 
-        let result = file_ref.write_all(&out);
-        if result.is_err() {
-            return plugin_err!(
-                "Could not write to file '{}': {}",
-                &self.config.path,
-                result.err().unwrap()
-            );
+        // ponytail: frames larger than PIPE_BUF (4 KiB) can be written partially when the reader is slow,
+        // the reader has to resync on the next TPM2 start byte
+        if let Err(err) = file_ref.write_all(&out) {
+            // reader gone or too slow: reopen on next frame
+            self.file = None;
+            return plugin_err!("Could not write to file '{}': {}", &self.config.path, err);
         }
 
         Ok(())
@@ -127,7 +129,3 @@ impl PluginOutputTrait for FilesystemPipeOutput {
 }
 
 export_plugin!(output, NAME, FilesystemPipeOutput::create);
-
-unsafe extern "C" {
-    pub fn mkfifo(pathname: *const c_char, mode: c_ushort) -> c_int;
-}
