@@ -1,0 +1,31 @@
+===== Lua Effects
+Kind:: `LuaExtraInput`
+Config::
+[source]
+--
+{
+    source_folder: string,
+    on_start_effect: {
+        name: string
+    },
+    screen: {
+        width: integer,
+        height: integer
+    }
+}
+--
+Description::
+Runs an effect written in Lua. The script `<source_folder>/<on_start_effect.name>.lua` is started with the plugin.
+Example effects are in `src/plugins/input/extra/lua/effects`.
+`screen` sets the size of the image the script produces.
+
+The script can use these globals:
+
+* `screen.width`, `screen.height` - configured image size
+* `api.setScreen(image)` - sends a frame. `image[x][y]` is a `{r, g, b}` table, x and y start at 1 in the top left corner. The size must match `screen`.
+* `api.sleep(ms)` - waits, ends the script when the engine stops
+* `api.isStopRequested()` - `true` when the engine stops, use it as loop condition
+* `color.hsv2rgb(h, s, v)` - converts hue (0-359), saturation and value (0-255) to `r, g, b`
+
+A script that ends is not restarted: the pipe sends no more frames until the engine is restarted.
+Effects usually loop until `api.isStopRequested()` returns `true`.

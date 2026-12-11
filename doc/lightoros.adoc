@@ -63,6 +63,11 @@ include::{plugins_dir}/input/grabber/remote/pipe/description.adoc[]
 
 include::{plugins_dir}/input/grabber/remote/unix/description.adoc[]
 
+==== Extra
+Extra plugins generate their own RGB data.
+
+include::{plugins_dir}/input/extra/lua/description.adoc[]
+
 === Output
 Output plugins are responsible for consuming processed RGB data.
 It could be an LED strip, a file or something else.
