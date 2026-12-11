@@ -1,7 +1,5 @@
 use serde::Deserialize;
 
-use std::collections::HashMap;
-
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 
@@ -32,12 +30,18 @@ impl ConvertRectangleTransform {
 }
 
 impl PluginTransformTrait for ConvertRectangleTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
-        let meta: &HashMap<String, String> = &data.meta;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
 
-        let src_width: usize = get_meta_value(meta, "width")?;
-        let src_height: usize = get_meta_value(meta, "height")?;
+        let src_width: usize = data.width();
+        let src_height: usize = data.height();
+        if src_width < 2 || src_height < 2 {
+            return plugin_err!(
+                "Frame {}x{} too small, at least 2x2 needed",
+                src_width,
+                src_height
+            );
+        }
 
         let size = if self.config.drop_corners {
             (src_width - 2) * 2 + (src_height - 2) * 2
@@ -71,7 +75,11 @@ impl PluginTransformTrait for ConvertRectangleTransform {
         }
 
         let start = 1;
-        let end = if self.config.drop_corners { src_width - 1 } else { src_width };
+        let end = if self.config.drop_corners {
+            src_width - 1
+        } else {
+            src_width
+        };
 
         for i in (start..end).rev() {
             let pixel = &rgb_data[src_width * (src_height - 1) + i];
@@ -83,7 +91,11 @@ impl PluginTransformTrait for ConvertRectangleTransform {
         }
 
         let start = 1;
-        let end = if self.config.drop_corners { src_height - 1 } else { src_height };
+        let end = if self.config.drop_corners {
+            src_height - 1
+        } else {
+            src_height
+        };
 
         for i in (start..end).rev() {
             let pixel = &rgb_data[i * src_width];
@@ -94,17 +106,9 @@ impl PluginTransformTrait for ConvertRectangleTransform {
             });
         }
 
-        let result = plugin_data!(data_out, {});
+        let result = Frame::strip(data_out);
         Ok(result)
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    ConvertRectangleTransform::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, ConvertRectangleTransform::create);

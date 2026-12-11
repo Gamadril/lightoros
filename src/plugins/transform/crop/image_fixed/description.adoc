@@ -11,4 +11,5 @@ Config::
 }
 --
 Description::
-Crops an image based on the fixed config values.
+Crops the given number of pixels from each side of an image.
+The remaining image must not be empty.

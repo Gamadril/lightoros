@@ -1,4 +1,4 @@
-use std::io::prelude::*;
+use std::io::{ErrorKind, prelude::*};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 
 use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
@@ -13,6 +13,7 @@ const CMD_NAME: u8 = 0x10;
 
 #[derive(Deserialize, Debug)]
 struct Config {
+    #[serde(alias = "name")]
     client_name: String,
     address: String,
     port: u16,
@@ -36,9 +37,11 @@ impl RemoteScreenTcpGrabberInput {
     fn create(config: &serde_json::Value) -> CreateInputPluginResult {
         let config = plugin_config_or_return!(config.clone());
 
-        let addr = (config.address.as_str(), config.port);
-        let address = match addr.to_socket_addrs() {
-            Ok(mut addresses) => addresses.next().unwrap(),
+        let address = match (config.address.as_str(), config.port).to_socket_addrs() {
+            Ok(mut addresses) => match addresses.next() {
+                Some(address) => address,
+                None => return plugin_err!("No address found for '{}'", config.address),
+            },
             Err(err) => return plugin_err!("Error parsing IP address: {}", err),
         };
 
@@ -50,134 +53,109 @@ impl RemoteScreenTcpGrabberInput {
         Ok(Box::new(plugin))
     }
 
-    fn send_name(&mut self) -> PluginResult<()> {
-        if self.stream.is_some() {
-            let stream_ref = &self.stream.as_ref();
-            let name_bytes = self.config.client_name.as_bytes();
-            let data_size = name_bytes.len() + 1; // +1 : CMD byte
-            let mut message = Vec::<u8>::with_capacity(data_size + 2);
-            message.push(((data_size & 0xFF00) >> 8) as u8);
-            message.push((data_size & 0xFF) as u8);
-            message.push(CMD_NAME);
-            for i in 0..name_bytes.len() {
-                message.push(name_bytes[i]);
-            }
+    /// Connects and tells the grabber our name and the wanted frame size.
+    fn connect(&mut self) -> std::io::Result<TcpStream> {
+        let mut stream = TcpStream::connect_timeout(&self.address, POLL_TIMEOUT)?;
+        stream.set_read_timeout(Some(POLL_TIMEOUT))?;
+        stream.set_write_timeout(Some(POLL_TIMEOUT))?;
 
-            match stream_ref.unwrap().write_all(&message) {
-                Ok(_) => return Ok(()),
-                Err(err) => return plugin_err!("Error sending data to remote grabber: {}", err),
-            };
-        }
-        Ok(())
+        let name = self.config.client_name.as_bytes();
+        let mut message = Vec::with_capacity(name.len() + 3);
+        message.extend_from_slice(&(name.len() as u16 + 1).to_be_bytes()); // +1: CMD byte
+        message.push(CMD_NAME);
+        message.extend_from_slice(name);
+        stream.write_all(&message)?;
+
+        let mut message = vec![0, 5, CMD_SIZE]; // size: u16 width, u16 height, u8 CMD
+        message.extend_from_slice(&self.config.width.to_be_bytes());
+        message.extend_from_slice(&self.config.height.to_be_bytes());
+        stream.write_all(&message)?;
+
+        Ok(stream)
     }
 
-    fn send_size(&mut self) -> PluginResult<()> {
-        if self.stream.is_some() {
-            let stream_ref = &self.stream.as_ref();
-            let data_size = 5; // u16 width, u16 height, u8 CMD
-            let mut message = Vec::<u8>::with_capacity(data_size + 2);
-            message.push(((data_size & 0xFF00) >> 8) as u8);
-            message.push((data_size & 0xFF) as u8);
-            message.push(CMD_SIZE);
-            message.push(((self.config.width & 0xFF00) >> 8) as u8);
-            message.push((self.config.width & 0xFF) as u8);
-            message.push(((self.config.height & 0xFF00) >> 8) as u8);
-            message.push((self.config.height & 0xFF) as u8);
-            match stream_ref.unwrap().write_all(&message) {
-                Ok(_) => return Ok(()),
-                Err(err) => return plugin_err!("Error sending data to remote grabber: {}", err),
-            };
+    /// Reads one frame: u32 size, u16 width, u16 height, RGB data. `None` if nothing arrived in time.
+    fn read_frame(stream: &mut TcpStream) -> std::io::Result<Option<(u16, u16, Vec<u8>)>> {
+        let mut size = [0u8; 4];
+        match stream.read(&mut size[..1]) {
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(_) => (),
+            Err(err) if matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Ok(None);
+            }
+            Err(err) => return Err(err),
         }
-        Ok(())
+        // the rest of a started frame is expected in time, otherwise the connection is reset
+        stream.read_exact(&mut size[1..])?;
+        let mut data = vec![0u8; u32::from_be_bytes(size) as usize];
+        stream.read_exact(&mut data)?;
+        if data.len() < 4 {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "frame too short",
+            ));
+        }
+        let width = u16::from_be_bytes([data[0], data[1]]);
+        let height = u16::from_be_bytes([data[2], data[3]]);
+        Ok(Some((width, height, data.split_off(4))))
     }
 }
 
 impl PluginInputTrait for RemoteScreenTcpGrabberInput {
     fn init(&mut self) -> PluginResult<()> {
-        self.stream = match TcpStream::connect(self.address) {
-            Ok(stream) => Some(stream),
-            Err(_err) => return Ok(()), // will try it again in get()
-        };
-
-        self.send_name()?;
-        self.send_size()?;
-
+        // grabber might not be running yet, get() retries
+        self.stream = self.connect().ok();
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
-        if self.stream.is_none() {
-            let stream = match TcpStream::connect(self.address) {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
+        let mut stream = match self.stream.take() {
+            Some(stream) => stream,
+            None => match self.connect() {
                 Ok(stream) => stream,
                 Err(err) => {
-                    return plugin_err!("Error connecting to remote grabber server: {}", err)
+                    return plugin_err!("Error connecting to remote grabber server: {}", err);
                 }
-            };
-            self.stream = Some(stream);
-            self.send_name()?;
-            self.send_size()?;
-        }
-
-        let mut stream_ref = self.stream.as_ref().unwrap();
-
-        // create the buffer with the expected data size. however there is no guarantee that the grabber respects it
-        let size = (self.config.width * self.config.height) as usize;
-        let mut data_out: Vec<RGB> = Vec::with_capacity(size * 3);
-
-        let mut read_buffer = vec![0u8; data_out.capacity() + 8]; // u32: data size, u16: width, u16: height
-        let bytes_read = match stream_ref.read_to_end(&mut read_buffer) {
-            Ok(bytes_read) => bytes_read,
-            Err(err) => {
-                self.stream = None;
-                return plugin_err!("Error reading from remote grabber server: {}", err);
-            }
+            },
         };
 
-        if bytes_read != read_buffer.len() {
-            self.stream = None;
-            return plugin_err!("Error reading from remote grabber server: Too few bytes received");
+        // on errors the stream is dropped and a new connection is made on the next call
+        let (width, height, data) = match Self::read_frame(&mut stream) {
+            Ok(Some(frame)) => frame,
+            Ok(None) => {
+                self.stream = Some(stream);
+                return Ok(None);
+            }
+            Err(err) => return plugin_err!("Error reading from remote grabber server: {}", err),
+        };
+
+        if width != self.config.width || height != self.config.height {
+            return plugin_err!(
+                "Remote grabber is not using set resolution. Config: {}x{}, Grabber: {}x{}",
+                self.config.width,
+                self.config.height,
+                width,
+                height
+            );
         }
-
-        // get incoming data size
-        let inc_data_size = get_u32!(read_buffer, 0);
-
-        if bytes_read - 4 != inc_data_size as usize {
-            self.stream = None;
-            return plugin_err!("Error reading from remote grabber server: Too few bytes received");
+        if data.len() != width as usize * height as usize * 3 {
+            return plugin_err!(
+                "Error reading from remote grabber server: wrong frame size {}",
+                data.len()
+            );
         }
+        self.stream = Some(stream);
 
-        // get width and height
-        let width = get_u16!(read_buffer, 4);
-        let height = get_u16!(read_buffer, 6);
-
-        if  width != self.config.width || height != self.config.height {
-            self.stream = None;
-            return plugin_err!("Remote grabber is not using set resolution. Config: {}x{}, Grabber: {}x{}", self.config.width, self.config.height, width, height);
-        }
-        
-        let offset = 8;
-        for i in 0..size {
-            data_out.push(RGB {
-                r: read_buffer[i * 3 + offset],
-                g: read_buffer[i * 3 + 1 + offset],
-                b: read_buffer[i * 3 + 2 + offset],
-            });
-        }
-
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
-        Ok(result)
+        let rgb = data
+            .chunks_exact(3)
+            .map(|c| RGB {
+                r: c[0],
+                g: c[1],
+                b: c[2],
+            })
+            .collect();
+        Ok(Some(Frame::image(rgb, width as usize, height as usize)?))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    RemoteScreenTcpGrabberInput::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, RemoteScreenTcpGrabberInput::create);

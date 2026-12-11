@@ -80,7 +80,7 @@ impl PluginInputTrait for OsxScreenGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         let mut disp_image = unsafe { CGDisplayCreateImage(self.display) };
 
         // display probably lost, use main display
@@ -117,33 +117,22 @@ impl PluginInputTrait for OsxScreenGrabberInput {
 
         std::thread::sleep(std::time::Duration::from_millis(self.config.delay_frame));
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
-        Ok(result)
+        let result = Frame::image(data_out, width as usize, height as usize)?;
+        Ok(Some(result))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    OsxScreenGrabberInput::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, OsxScreenGrabberInput::create);
 
 #[link(name = "CoreFoundation", kind = "framework")]
-extern "C" {
+unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
     fn CFDataGetBytePtr(theData: CFDataRef) -> *const u8;
     fn CFDataGetLength(theData: CFDataRef) -> i64;
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
+unsafe extern "C" {
     fn CGDisplayCreateImage(displayID: CGDirectDisplayID) -> CGImageRef;
     fn CGMainDisplayID() -> u32;
     fn CGGetActiveDisplayList(

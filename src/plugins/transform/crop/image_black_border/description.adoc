@@ -9,5 +9,6 @@ Config::
 --
 Description::
 Detects the black borders in an image and crops them.
-The `threshold` value effects the decision if a color value is handled as black or not.
-0 means only really black RGB values (0,0,0) will be considered.
+The `threshold` value affects the decision whether a color value is handled as black or not.
+0 means only really black RGB values (0,0,0) are considered.
+An image that is completely black is passed unchanged.

@@ -1,12 +1,8 @@
-use std::fs::File;
-use std::io::Read;
-use std::path::Path;
 use std::thread;
 use std::time::Duration;
-use std::collections::HashMap;
 
+use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
 use lightoros_plugin_base::*;
-use lightoros_plugin_base::input::{PluginInputTrait, CreateInputPluginResult};
 
 use serde::Deserialize;
 
@@ -23,7 +19,7 @@ struct Config {
 struct FilesystemInput {
     config: Config,
     frame_offset: usize,
-    file_index: usize
+    file_index: usize,
 }
 
 impl FilesystemInput {
@@ -51,75 +47,71 @@ impl PluginInputTrait for FilesystemInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         if self.config.files.is_empty() {
             return plugin_err!("File list empty");
         }
 
         if self.file_index == self.config.files.len() {
+            if !self.config.repeat {
+                thread::sleep(POLL_TIMEOUT); // played once, nothing more to do
+                return Ok(None);
+            }
             self.file_index = 0;
+            // ponytail: stopping waits for the configured delays, keep them short or track a deadline instead
             thread::sleep(Duration::from_millis(self.config.delay_file));
         }
 
-        let current_file = &self.config.files[self.file_index];
-        let path = Path::new(current_file);
-        let mut file = match File::open(path) {
-            Ok(file) => file,
-            Err(error) => {
-                return plugin_err!("Error opening file '{}': {}", current_file, error);
+        let current_file = self.config.files[self.file_index].clone();
+        let (rgb, next_offset, file_len) = match read_frame(&current_file, self.frame_offset) {
+            Ok(frame) => frame,
+            Err(err) => {
+                // skip broken files instead of failing on them forever
+                self.frame_offset = 0;
+                self.file_index += 1;
+                return Err(err);
             }
         };
 
-        let mut data_in: Vec<u8> = Vec::new();
-        if let Err(error) = file.read_to_end(&mut data_in) {
-            return plugin_err!("Error reading file '{}': {}", current_file, error);
-        }
-
-        let mut index = self.frame_offset;
-        if data_in[index] != 0xC9 || data_in[index + 1] != 0xDA {
-            return plugin_err!("Error: '{}' is not a tpm2 file - start marker missing.", current_file);
-        }
-
-        let size: u16 = (data_in[index + 2] as u16) << 8 | data_in[index + 3] as u16;
-        let mut data_out: Vec<RGB> = Vec::with_capacity(size as usize / 3);
-        index += 4;
-        for _ in 0..(size / 3) {
-            data_out.push(RGB {
-                r: data_in[index],
-                g: data_in[index + 1],
-                b: data_in[index + 2],
-            });
-            index += 3;
-        }
-
-        if data_in[index] != 0x36 {
-            return plugin_err!("Error: '{}' is not a tpm2 file - frame end marker missing.", current_file);
-        }
-
-        index += 1;
-
-        if index == data_in.len() {
+        if next_offset >= file_len {
             self.frame_offset = 0;
             self.file_index += 1;
         } else {
-            self.frame_offset = index;
+            self.frame_offset = next_offset;
             thread::sleep(Duration::from_millis(self.config.delay_frame));
         }
 
-        let result: TraitData = TraitData {
-            rgb: data_out,
-            meta: HashMap::new(),
-        }; 
-        Ok(result)
+        Ok(Some(Frame::strip(rgb)))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    FilesystemInput::create(config)
+/// Reads the TPM2 frame at `offset`: 0xC9 0xDA, u16 size, RGB data, 0x36.
+/// Returns the pixels, the offset of the next frame and the file length.
+fn read_frame(path: &str, offset: usize) -> PluginResult<(Vec<RGB>, usize, usize)> {
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(err) => return plugin_err!("Error reading file '{}': {}", path, err),
+    };
+    let frame = data.get(offset..).unwrap_or(&[]);
+    if frame.len() < 4 || frame[0] != 0xC9 || frame[1] != 0xDA {
+        return plugin_err!("'{}' is not a tpm2 file - start marker missing.", path);
+    }
+    let size = u16::from_be_bytes([frame[2], frame[3]]) as usize;
+    let Some(payload) = frame.get(4..4 + size) else {
+        return plugin_err!("'{}' is truncated.", path);
+    };
+    if frame.get(4 + size) != Some(&0x36) {
+        return plugin_err!("'{}' is not a tpm2 file - frame end marker missing.", path);
+    }
+    let rgb = payload
+        .chunks_exact(3)
+        .map(|c| RGB {
+            r: c[0],
+            g: c[1],
+            b: c[2],
+        })
+        .collect();
+    Ok((rgb, offset + 4 + size + 1, data.len()))
 }
 
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, FilesystemInput::create);

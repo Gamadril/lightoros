@@ -1,7 +1,6 @@
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 use serde::Deserialize;
-use std::collections::HashMap;
 
 const NAME: &str = "CropImageFixedTransform";
 
@@ -33,12 +32,23 @@ impl CropImageFixedTransform {
 }
 
 impl PluginTransformTrait for CropImageFixedTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
-        let meta: &HashMap<String, String> = &data.meta;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
 
-        let src_width: usize = get_meta_value(meta, "width")?;
-        let src_height: usize = get_meta_value(meta, "height")?;
+        let src_width: usize = data.width();
+        let src_height: usize = data.height();
+        let c = &self.config;
+        if c.left + c.right >= src_width || c.top + c.bottom >= src_height {
+            return plugin_err!(
+                "Crop {}/{}/{}/{} (left/right/top/bottom) is larger than frame {}x{}",
+                c.left,
+                c.right,
+                c.top,
+                c.bottom,
+                src_width,
+                src_height
+            );
+        }
 
         let width = src_width - self.config.left - self.config.right;
         let height = src_height - self.config.top - self.config.bottom;
@@ -56,21 +66,10 @@ impl PluginTransformTrait for CropImageFixedTransform {
             }
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
+        let result = Frame::image(data_out, width as usize, height as usize)?;
 
         Ok(result)
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    CropImageFixedTransform::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, CropImageFixedTransform::create);

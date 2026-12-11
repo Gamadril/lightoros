@@ -1,28 +1,27 @@
-use dlopen::symbor::Library;
+use libloading::Library;
 use lightoros_plugin_base::transform::CreateTransformPluginResult;
 use lightoros_plugin_base::*;
-use once_cell::sync::Lazy;
 use serde_json::json;
-use std::path::PathBuf;
+use std::sync::LazyLock;
 
-static LIB_PATH: Lazy<PathBuf> = Lazy::new(test_cdylib::build_current_project);
+// static, never dropped: objects created by the plugin (vtables, &'static str) must not outlive the library
+static LIB: LazyLock<Library> =
+    LazyLock::new(|| unsafe { Library::new(test_cdylib::build_current_project()) }.unwrap());
 
-// leaked on purpose: objects created by the plugin (vtables, &'static str) must not outlive the library
 fn load_lib() -> &'static Library {
-    let lib_path: PathBuf = LIB_PATH.to_path_buf();
-    Box::leak(Box::new(Library::open(&lib_path).unwrap()))
+    &LIB
 }
 
 fn get_info() -> PluginInfo {
     let lib = load_lib();
-    let info_func = unsafe { lib.symbol::<fn() -> PluginInfo>("info").unwrap() };
+    let info_func = unsafe { lib.get::<fn() -> PluginInfo>(b"info").unwrap() };
     info_func()
 }
 
 fn call_create(config: &serde_json::Value) -> CreateTransformPluginResult {
     let lib = load_lib();
     let create_func = unsafe {
-        lib.symbol::<fn(&serde_json::Value) -> CreateTransformPluginResult>("create")
+        lib.get::<fn(&serde_json::Value) -> CreateTransformPluginResult>(b"create")
             .unwrap()
     };
     create_func(config)
@@ -33,7 +32,7 @@ fn test_get_info() {
     let plugin_info = get_info();
     assert_eq!(plugin_info.name, "ConvertRectangleTransform");
     assert!(plugin_info.kind == lightoros_plugin_base::PluginKind::Transform);
-    assert_eq!(plugin_info.api_version, 1);
+    assert_eq!(plugin_info.api_version, lightoros_plugin_base::API_VERSION);
     assert_eq!(
         plugin_info.filename,
         "lightoros_transform_convert_rectangle"
@@ -81,15 +80,12 @@ fn test_with_corners() {
 
     let out_copy = out.clone();
 
-    let data = plugin_data!(out, {
-            "width" => width_input,
-            "height" => height_input,
-    });
+    let data = Frame::image(out, width_input as usize, height_input as usize).unwrap();
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
 
-    let rgb_data = result.rgb;
+    let rgb_data = result.rgb();
     assert!(rgb_data.len() == 68);
 
     for x in 0..width_input {

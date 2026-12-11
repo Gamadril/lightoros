@@ -1,15 +1,15 @@
 [package]
 name = "lightoros_jni"
-version = "0.1.0"
-authors = ["Gamadril <gamadril.dev@gmail.com>"]
-publish = false
-edition = "2018"
+version.workspace = true
+authors.workspace = true
+publish.workspace = true
+edition.workspace = true
 
 [dependencies]
-jni = { version = "0.16", default-features = false }
-android_logger = "0.8"
+jni = { version = "0.22", default-features = false }
+android_logger = "0.15"
 log = "0.4"
-lightoros_engine = { path = "../engine" }
+lightoros_engine.workspace = true
 
 [lib]
 name = "lightoros_jni"

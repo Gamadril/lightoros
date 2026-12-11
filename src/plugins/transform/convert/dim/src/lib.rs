@@ -25,7 +25,10 @@ impl ConvertDimTransform {
         let config = plugin_config_or_return!(config.clone());
 
         if config.brightness > 100 {
-            return plugin_err!("Invalid config value 'brightness': {}. Valid range: [0-100]", config.brightness)
+            return plugin_err!(
+                "Invalid config value 'brightness': {}. Valid range: [0-100]",
+                config.brightness
+            );
         }
 
         let plugin = ConvertDimTransform { config };
@@ -39,8 +42,8 @@ impl ConvertDimTransform {
 }
 
 impl PluginTransformTrait for ConvertDimTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
         let out_size = rgb_data.len();
 
         let mut data_out: Vec<RGB> = Vec::with_capacity(out_size);
@@ -53,17 +56,9 @@ impl PluginTransformTrait for ConvertDimTransform {
             data_out.push(rgb)
         }
 
-        let result = plugin_data!(data_out, {});
+        let result = Frame::strip(data_out);
         Ok(result)
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    ConvertDimTransform::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, ConvertDimTransform::create);

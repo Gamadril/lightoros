@@ -1,4 +1,4 @@
-===== UDP TPM2 
+===== UDP TPM2
 Kind:: `NetUdpOutputTPM2`
 Config::
 [source]
@@ -6,13 +6,13 @@ Config::
 {
     ip: string,
     port: integer,
-    max_packet_length: integer,
+    max_packet_length: integer (min 10)
 }
 --
 Description::
 Sends the RGB data over UDP socket using the TPM2 protocol.
-System dependent there might be a restriction for the size of a single UDP packet.
-`max_packet_length` is used to define the max possible size of a single UDP packet.
-The plugin will split RGB data if necessary to several UDP packets and use TPM.net protocol.
-However there is no guarantee for the order of the UDP packets, especially not in a network with a router.
+Depending on the system there might be a restriction for the size of a single UDP packet.
+`max_packet_length` is used to define the maximum size of a single UDP packet.
+If necessary, the plugin splits the RGB data into several UDP packets using the TPM2.net protocol.
+UDP does not guarantee the order of the packets, so the receiver has to reassemble them using the packet numbers.
 

@@ -3,17 +3,16 @@
 use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
 use lightoros_plugin_base::*;
 
-use std::os::unix::io::IntoRawFd;
+use std::fs::File;
+use std::os::fd::AsRawFd;
 
 use serde::Deserialize;
 use std::fs::OpenOptions;
 
 const NAME: &str = "FramebufferScreenGrabberInput";
 
-const FBIOGET_VSCREENINFO: u64 = 0x4600;
-const FBIOGET_FSCREENINFO: u64 = 0x4602;
-const PROT_READ: i32 = 1;
-const MAP_PRIVATE: i32 = 2;
+const FBIOGET_VSCREENINFO: u32 = 0x4600;
+const FBIOGET_FSCREENINFO: u32 = 0x4602;
 
 #[derive(Deserialize, Debug)]
 struct Config {
@@ -45,8 +44,8 @@ impl std::fmt::Display for FramebufferScreenGrabberInput {
     }
 }
 
-impl PluginInputTrait for FramebufferScreenGrabberInput {
-    fn init(&mut self) -> PluginResult<()> {
+impl FramebufferScreenGrabberInput {
+    fn open(&self) -> PluginResult<(File, fb_var_screeninfo, fb_fix_screeninfo)> {
         let fb = match OpenOptions::new().read(true).open(&self.config.path) {
             Ok(fb) => fb,
             Err(err) => {
@@ -57,105 +56,97 @@ impl PluginInputTrait for FramebufferScreenGrabberInput {
                 );
             }
         };
-        let fd = fb.into_raw_fd();
-
         let mut vinfo = fb_var_screeninfo::default();
-        let result = unsafe { ioctl(fd, FBIOGET_VSCREENINFO, &mut vinfo) };
-
-        if result != 0 {
-            return plugin_err!("Could not get screen information");
+        let mut finfo = fb_fix_screeninfo::default();
+        // Safety: the structs match the kernel's fb.h layout, the fd is open
+        let ok = unsafe {
+            libc::ioctl(fb.as_raw_fd(), FBIOGET_VSCREENINFO as _, &mut vinfo) == 0
+                && libc::ioctl(fb.as_raw_fd(), FBIOGET_FSCREENINFO as _, &mut finfo) == 0
+        };
+        if !ok {
+            let err = std::io::Error::last_os_error();
+            return plugin_err!(
+                "Could not get screen information of {}: {}",
+                self.config.path,
+                err
+            );
         }
+        if vinfo.bits_per_pixel < 24 {
+            return plugin_err!(
+                "Unsupported color depth {} bit, at least 24 needed",
+                vinfo.bits_per_pixel
+            );
+        }
+        Ok((fb, vinfo, finfo))
+    }
+}
 
+impl PluginInputTrait for FramebufferScreenGrabberInput {
+    fn init(&mut self) -> PluginResult<()> {
+        let (_, vinfo, _) = self.open()?;
         self.logger.debug(&format!(
             "Opened framebuffer '{}' with resolution: {}x{}@{}bit",
             self.config.path, vinfo.xres, vinfo.yres, vinfo.bits_per_pixel
         ));
-
-        if vinfo.bits_per_pixel == 32 {
-            let mut order: [char; 3] = [' '; 3];
-            order[(vinfo.red.offset / 8) as usize] = 'R';
-            order[(vinfo.green.offset / 8) as usize] = 'G';
-            order[(vinfo.blue.offset / 8) as usize] = 'B';
-            self.logger.debug(&format!(
-                "Color order: {}",
-                order.iter().collect::<String>()
-            ));
-        }
-
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
-        let fb = match OpenOptions::new().read(true).open(&self.config.path) {
-            Ok(fb) => fb,
-            Err(err) => {
-                return plugin_err!(
-                    "Error opening the framebuffer {}: {}",
-                    self.config.path,
-                    err
-                );
-            }
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
+        let (fb, vinfo, finfo) = self.open()?;
+
+        let bytes_per_pixel = (vinfo.bits_per_pixel / 8) as usize;
+        let line_length = finfo.line_length as usize;
+        let (width, height) = (vinfo.xres as usize, vinfo.yres as usize);
+        let data_size = line_length * height;
+        // byte position of each color inside a pixel
+        let (r, g, b) = (
+            (vinfo.red.offset / 8) as usize,
+            (vinfo.green.offset / 8) as usize,
+            (vinfo.blue.offset / 8) as usize,
+        );
+        if r.max(g).max(b) >= bytes_per_pixel || width * bytes_per_pixel > line_length {
+            return plugin_err!("Unsupported framebuffer layout");
+        }
+
+        // Safety: read-only private mapping of the framebuffer, unmapped below
+        let fbp = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                data_size,
+                libc::PROT_READ,
+                libc::MAP_PRIVATE,
+                fb.as_raw_fd(),
+                0,
+            )
         };
-
-        let mut vinfo = fb_var_screeninfo::default();
-        let fd = fb.into_raw_fd();
-
-        let mut result = unsafe { ioctl(fd, FBIOGET_VSCREENINFO, &mut vinfo) };
-        if result != 0 {
-            return plugin_err!("Could not get screen information");
+        if fbp == libc::MAP_FAILED {
+            let err = std::io::Error::last_os_error();
+            return plugin_err!("Could not map framebuffer {}: {}", self.config.path, err);
         }
+        // Safety: mapping is data_size bytes long
+        let raw = unsafe { std::slice::from_raw_parts(fbp as *const u8, data_size) };
 
-        let mut finfo = fb_fix_screeninfo::default();
-        result = unsafe { ioctl(fd, FBIOGET_FSCREENINFO, &mut finfo) };
-        if result != 0 {
-            return plugin_err!("Could not get screen information");
-        }
-
-        let bytes_per_pixel = vinfo.bits_per_pixel / 8;
-        let data_size: usize = (finfo.line_length * vinfo.yres) as usize;
-
-        /* map the device to memory */
-        let fbp = unsafe { mmap(std::ptr::null(), data_size, PROT_READ, MAP_PRIVATE, fd, 0) };
-        let raw_data = unsafe { std::slice::from_raw_parts(fbp, data_size) };
-
-        let size = (vinfo.xres * vinfo.yres) as usize;
-        let mut data_out: Vec<RGB> = Vec::with_capacity(size);
-
-        for y in 0..vinfo.yres {
-            for x in 0..vinfo.xres {
-                let idx = (y * finfo.line_length + x * bytes_per_pixel) as usize;
+        let mut data_out: Vec<RGB> = Vec::with_capacity(width * height);
+        for y in 0..height {
+            for x in 0..width {
+                let idx = y * line_length + x * bytes_per_pixel;
                 data_out.push(RGB {
-                    b: raw_data[idx],
-                    g: raw_data[idx + 1],
-                    r: raw_data[idx + 2],
+                    r: raw[idx + r],
+                    g: raw[idx + g],
+                    b: raw[idx + b],
                 });
             }
         }
 
-        unsafe {
-            munmap(fbp, data_size);
-            close(fd);
-        }
+        // Safety: unmapping what was mapped above, raw is not used afterwards
+        unsafe { libc::munmap(fbp, data_size) };
 
         std::thread::sleep(std::time::Duration::from_millis(self.config.delay_frame));
-
-        let result = plugin_data!(data_out, {
-            "width" => vinfo.xres,
-            "height" => vinfo.yres,
-        });
-        Ok(result)
+        Ok(Some(Frame::image(data_out, width, height)?))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    FramebufferScreenGrabberInput::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, FramebufferScreenGrabberInput::create);
 
 #[repr(C)]
 #[derive(Clone, Default, Debug)]
@@ -218,18 +209,4 @@ pub struct fb_var_screeninfo {
     pub rotate: u32,        /* angle we rotate counter clockwise */
     pub colorspace: u32,    /* colorspace for FOURCC-based modes */
     pub reserved: [u32; 4], /* Reserved for future compatibility */
-}
-
-extern "C" {
-    pub fn close(fd: i32) -> i32;
-    pub fn ioctl(fd: i32, req: u64, ...) -> i32;
-    pub fn mmap(
-        addr: *const u8,
-        length: usize,
-        prot: i32,
-        flags: i32,
-        fd: i32,
-        offset: isize,
-    ) -> *const u8;
-    pub fn munmap(addr: *const u8, length: usize) -> i32;
 }

@@ -5,12 +5,13 @@ Config::
 --
 {
     width: integer,
-    height: integer,
+    height: integer
 }
 --
 Description::
 Resizes the image represented by the input RGB data to the resolution provided in the config.
-The transformation is done using the nearest-neighbor resampling.
+Both values must be greater than 0.
+The transformation is done using nearest-neighbor resampling.
 
 [.float-group]
 .Resized image

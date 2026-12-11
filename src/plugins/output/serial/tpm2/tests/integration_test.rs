@@ -1,31 +1,29 @@
-use lightoros_plugin_base::*;
+use libloading::Library;
 use lightoros_plugin_base::output::CreateOutputPluginResult;
+use lightoros_plugin_base::*;
 use serde_json::json;
-use dlopen::symbor::Library;
-use once_cell::sync::Lazy;
-use std::path::PathBuf;
+use std::sync::LazyLock;
 
 //const PORT: &str = "/dev/tty.usbmodem14101";
 
-static LIB_PATH: Lazy<PathBuf> = Lazy::new(test_cdylib::build_current_project);
+// static, never dropped: objects created by the plugin (vtables, &'static str) must not outlive the library
+static LIB: LazyLock<Library> =
+    LazyLock::new(|| unsafe { Library::new(test_cdylib::build_current_project()) }.unwrap());
 
-// leaked on purpose: objects created by the plugin (vtables, &'static str) must not outlive the library
 fn load_lib() -> &'static Library {
-    let lib_path: PathBuf = LIB_PATH.to_path_buf();
-    Box::leak(Box::new(Library::open(&lib_path).unwrap()))
+    &LIB
 }
 
 fn get_info() -> PluginInfo {
     let lib = load_lib();
-    let info_func = unsafe { lib.symbol::<fn() -> PluginInfo>("info").unwrap() };
+    let info_func = unsafe { lib.get::<fn() -> PluginInfo>(b"info").unwrap() };
     info_func()
 }
-
 
 fn call_create(config: &serde_json::Value) -> CreateOutputPluginResult {
     let lib = load_lib();
     let create_func = unsafe {
-        lib.symbol::<fn(&serde_json::Value) -> CreateOutputPluginResult>("create")
+        lib.get::<fn(&serde_json::Value) -> CreateOutputPluginResult>(b"create")
             .unwrap()
     };
     create_func(config)
@@ -36,7 +34,7 @@ fn test_get_info() {
     let plugin_info = get_info();
     assert_eq!(plugin_info.name, "SerialOutputTPM2");
     assert!(plugin_info.kind == lightoros_plugin_base::PluginKind::Output);
-    assert_eq!(plugin_info.api_version, 1);
+    assert_eq!(plugin_info.api_version, lightoros_plugin_base::API_VERSION);
     assert_eq!(plugin_info.filename, "lightoros_output_serial_tpm2");
 }
 
@@ -70,7 +68,7 @@ fn test_send_to_invalid_port() {
     let plugin = call_create(&config);
     assert!(plugin.is_ok());
     let out: Vec<RGB> = Vec::with_capacity(1);
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_err());
 }
@@ -85,7 +83,7 @@ fn test_send_empty_data() {
     assert!(plugin.is_ok());
     let out: Vec<RGB> = Vec::new();
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -98,7 +96,7 @@ fn test_send_data_red_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 255, g: 0, b: 0 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -111,7 +109,7 @@ fn test_send_data_blue_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 0, g: 0, b: 255 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }
@@ -124,7 +122,7 @@ fn test_send_data_green_dot() {
     let mut out: Vec<RGB> = Vec::with_capacity(1);
     out.push(RGB { r: 0, g: 255, b: 0 });
     thread::sleep(Duration::from_millis(1000));
-    let data = plugin_data!(out, {});
+    let data = Frame::strip(out);
     let result = plugin.unwrap().send(&data);
     assert!(result.is_ok());
 }

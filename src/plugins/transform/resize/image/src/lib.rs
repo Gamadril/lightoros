@@ -1,7 +1,6 @@
 use lightoros_plugin_base::transform::{CreateTransformPluginResult, PluginTransformTrait};
 use lightoros_plugin_base::*;
 use serde::Deserialize;
-use std::collections::HashMap;
 
 const NAME: &str = "ResizeImageTransform";
 
@@ -24,6 +23,9 @@ impl std::fmt::Display for ResizeImageTransform {
 impl ResizeImageTransform {
     fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
         let config = plugin_config_or_return!(config.clone());
+        if config.width == 0 || config.height == 0 {
+            return plugin_err!("Invalid size {}x{}", config.width, config.height);
+        }
 
         let plugin = ResizeImageTransform { config };
         Ok(Box::new(plugin))
@@ -31,12 +33,14 @@ impl ResizeImageTransform {
 }
 
 impl PluginTransformTrait for ResizeImageTransform {
-    fn transform(&self, data: &TraitData) -> PluginResult<TraitData> {
-        let rgb_data = &data.rgb;
-        let meta: &HashMap<String, String> = &data.meta;
+    fn transform(&self, data: &Frame) -> PluginResult<Frame> {
+        let rgb_data = data.rgb();
 
-        let src_width: usize = get_meta_value(meta, "width")?;
-        let src_height: usize = get_meta_value(meta, "height")?;
+        let src_width: usize = data.width();
+        let src_height: usize = data.height();
+        if rgb_data.is_empty() {
+            return plugin_err!("Cannot resize an empty frame");
+        }
 
         // resize using nearest neighbour
         let width_ratio: f32 = src_width as f32 / self.config.width as f32;
@@ -58,21 +62,14 @@ impl PluginTransformTrait for ResizeImageTransform {
             }
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => self.config.width,
-            "height" => self.config.height,
-        });
+        let result = Frame::image(
+            data_out,
+            self.config.width as usize,
+            self.config.height as usize,
+        )?;
 
         Ok(result)
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    ResizeImageTransform::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, ResizeImageTransform::create);

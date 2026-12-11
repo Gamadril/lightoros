@@ -1,4 +1,4 @@
-===== MacOS Screen Grabber
+===== macOS Screen Grabber
 Kind:: `OsxScreenGrabberInput`
 Config::
 [source]
@@ -9,7 +9,7 @@ Config::
 }
 --
 Description::
-Gets its screen data from the MacOS screen/display.
-If you have several displays connected to your mac, provide the screen that should be grabbed using `screen_index` config parameter.
-The `delay_frame` parameter configures the time to wait before grabbing the next frame.
-Too small values may directyl affect the CPU usage.
+Gets its screen data from the macOS screen/display.
+If you have several displays connected to your Mac, provide the screen that should be grabbed using `screen_index` config parameter.
+The `delay_frame` parameter configures the time in milliseconds to wait before grabbing the next frame.
+Too small values directly increase the CPU usage.

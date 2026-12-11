@@ -65,7 +65,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         let width: c_int;
         let height: c_int;
 
@@ -98,7 +98,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
                 ZPixmap,
             )
         };
-        
+
         let image = {
             if ximage.is_null() {
                 return plugin_err!("Error getting image.");
@@ -120,30 +120,19 @@ impl PluginInputTrait for X11ScreenGrabberInput {
             }
         }
 
-        unsafe { 
+        unsafe {
             XDestroyImage(ximage);
             XCloseDisplay(display);
         }
 
         std::thread::sleep(std::time::Duration::from_millis(self.config.delay_frame));
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
-        });
-        Ok(result)
+        let result = Frame::image(data_out, width as usize, height as usize)?;
+        Ok(Some(result))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    X11ScreenGrabberInput::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, X11ScreenGrabberInput::create);
 
 #[allow(non_upper_case_globals)]
 static ZPixmap: c_int = 2;
@@ -265,7 +254,7 @@ struct struct_funcs {
 }
 
 #[link(name = "X11")]
-extern "C" {
+unsafe extern "C" {
     fn XAllPlanes() -> c_ulong;
     fn XOpenDisplay(display_name: *const c_char) -> *mut Display;
     fn XGetPixel(image: *mut XImage, x: c_int, y: c_int) -> c_ulong;

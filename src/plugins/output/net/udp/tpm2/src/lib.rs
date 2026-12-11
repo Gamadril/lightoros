@@ -1,10 +1,9 @@
 use serde::Deserialize;
 
 use std::net;
-use std::ops::Deref;
 
+use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
-use lightoros_plugin_base::output::{PluginOutputTrait, CreateOutputPluginResult};
 
 const NAME: &str = "NetUdpOutputTPM2";
 
@@ -15,9 +14,13 @@ struct Config {
     max_packet_length: u16,
 }
 
+/// TPM2.net packet: 0x9C 0xDA, u16 data size, packet number, packet count, data, 0x36
+const NET_OVERHEAD: usize = 7;
+
 struct NetUdpTpm2Output {
     address: net::SocketAddr,
-    max_packet_length: u16
+    max_packet_length: usize,
+    socket: Option<net::UdpSocket>,
 }
 
 impl std::fmt::Display for NetUdpTpm2Output {
@@ -29,19 +32,37 @@ impl std::fmt::Display for NetUdpTpm2Output {
 impl NetUdpTpm2Output {
     fn create(config: &serde_json::Value) -> CreateOutputPluginResult {
         let config = plugin_config_or_return!(config.clone());
-                
-        let addr_str = format!("{}:{}", config.ip, config.port);
-        let address = match addr_str.parse::<net::SocketAddr>() {
+
+        let address = match format!("{}:{}", config.ip, config.port).parse::<net::SocketAddr>() {
             Ok(address) => address,
             Err(err) => return plugin_err!("Error parsing IP address: {}", err),
         };
+        let max_packet_length = config.max_packet_length as usize;
+        if max_packet_length < NET_OVERHEAD + 3 {
+            return plugin_err!("max_packet_length must be at least {}", NET_OVERHEAD + 3);
+        }
 
-        // FIXME max_packet_length must be at least long enough for a minimal TPM2 packet
-        let plugin = NetUdpTpm2Output {
+        Ok(Box::new(NetUdpTpm2Output {
             address,
-            max_packet_length: config.max_packet_length,
+            max_packet_length,
+            socket: None,
+        }))
+    }
+
+    fn send_packet(&mut self, packet: &[u8]) -> PluginResult<()> {
+        if self.socket.is_none() {
+            match net::UdpSocket::bind("0.0.0.0:0") {
+                Ok(socket) => self.socket = Some(socket),
+                Err(err) => return plugin_err!("Error creating UDP Socket: {}", err),
+            }
+        }
+        let Some(socket) = &self.socket else {
+            return Ok(());
         };
-        Ok(Box::new(plugin))
+        match socket.send_to(packet, self.address) {
+            Ok(_) => Ok(()),
+            Err(err) => plugin_err!("Error sending UDP message: {}", err),
+        }
     }
 }
 
@@ -49,87 +70,37 @@ impl PluginOutputTrait for NetUdpTpm2Output {
     fn init(&mut self) -> PluginResult<()> {
         Ok(())
     }
-    
-    fn send(&mut self, data: &TraitData) -> PluginResult<()> {
-        let socket = match net::UdpSocket::bind("0.0.0.0:0") {
-            Ok(socket) => socket,
-            Err(err) => return plugin_err!("Error creating UDP Socket: {}", err)
-        };
 
-        let rgb_data = data.rgb.deref();
-        let out_size = rgb_data.len() * 3;
-
-        if out_size + 5 > self.max_packet_length as usize {
-            // split into chunks, use TMP2.net protocol
-            // FIXME length of all packets should be ideally the same to make life(memory allocation) on the receiver side easier
-            let max_frame_size: usize = self.max_packet_length as usize - 7;
-            let rgb_per_frame: usize = max_frame_size / 3;
-
-            let mut number_of_packets: usize = rgb_data.len() / rgb_per_frame;
-            if rgb_data.len() % rgb_per_frame != 0 {
-                number_of_packets += 1
-            }
-
-            if number_of_packets > 255 {
-                return plugin_err!("Error sending TPM2.net message: the number of total packets needed ({}) exceeds the allowed limit of 255", number_of_packets);
-            }
-
-            for i in 0..number_of_packets {
-                let rgb_frame = if i == number_of_packets - 1 { rgb_data.len() - i * rgb_per_frame } else {  rgb_per_frame };
-                let frame_size = rgb_frame * 3;
-                
-                let mut out: Vec<u8> = Vec::with_capacity(frame_size + 5);
-                out.push(0x9C);
-                out.push(0xDA);
-                out.push(((frame_size >> 8) & 0xFF) as u8);
-                out.push((frame_size & 0xFF) as u8);
-                out.push((i + 1) as u8);
-                out.push(number_of_packets as u8);
-
-                let idx_start = i * rgb_per_frame;
-                let idx_end = idx_start + rgb_frame;
-                for idx in idx_start..idx_end {
-                    let rgb = rgb_data[idx];
-                    out.push(rgb.g);
-                    out.push(rgb.r);
-                    out.push(rgb.b);
-                }
-    
-                out.push(0x36);
-                let result = socket.send_to(&out, self.address);
-                if result.is_err() {
-                    return plugin_err!("Error sending UDP message: {}", result.err().unwrap());
-                }        
-            }
-        } else {
-            let mut out: Vec<u8> = Vec::with_capacity(out_size + 5);
-            out.push(0xC9);
-            out.push(0xDA);
-            out.push(((out_size >> 8) & 0xFF) as u8);
-            out.push((out_size & 0xFF) as u8);
-    
-            for rgb in rgb_data {
-                out.push(rgb.g);
-                out.push(rgb.r);
-                out.push(rgb.b);
-            }
-            out.push(0x36);
-            let result = socket.send_to(&out, self.address);
-            if result.is_err() {
-                return plugin_err!("Error sending UDP message: {}", result.err().unwrap());
-            }
+    fn send(&mut self, data: &Frame) -> PluginResult<()> {
+        let rgb = data.rgb();
+        if rgb.len() * 3 + 5 <= self.max_packet_length {
+            return self.send_packet(&tpm2_frame(rgb)?);
         }
 
+        // split into TPM2.net packets
+        // FIXME length of all packets should be ideally the same to make life(memory allocation) on the receiver side easier
+        let per_packet = (self.max_packet_length - NET_OVERHEAD) / 3;
+        let count = rgb.len().div_ceil(per_packet);
+        if count > 255 {
+            return plugin_err!(
+                "Error sending TPM2.net message: the number of total packets needed ({}) exceeds the allowed limit of 255",
+                count
+            );
+        }
+        for (i, chunk) in rgb.chunks(per_packet).enumerate() {
+            let size = chunk.len() * 3;
+            let mut packet = Vec::with_capacity(size + NET_OVERHEAD);
+            packet.extend_from_slice(&[0x9C, 0xDA]);
+            packet.extend_from_slice(&(size as u16).to_be_bytes());
+            packet.extend_from_slice(&[i as u8 + 1, count as u8]);
+            for pixel in chunk {
+                packet.extend_from_slice(&[pixel.g, pixel.r, pixel.b]);
+            }
+            packet.push(0x36);
+            self.send_packet(&packet)?;
+        }
         Ok(())
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateOutputPluginResult {
-    NetUdpTpm2Output::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Output)
-}
+export_plugin!(output, NAME, NetUdpTpm2Output::create);

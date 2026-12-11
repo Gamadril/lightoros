@@ -1,8 +1,7 @@
 use std::ffi::CString;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::prelude::*;
-use std::io::Error;
-use std::os::raw::{c_char, c_int, c_ushort};
+use std::os::fd::AsRawFd;
 use std::path::Path;
 
 use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
@@ -38,6 +37,21 @@ impl RemoteScreenPipeGrabberInput {
         };
         Ok(Box::new(plugin))
     }
+
+    /// Waits up to POLL_TIMEOUT for data.
+    fn wait_readable(file: &File) -> std::io::Result<bool> {
+        let mut fd = libc::pollfd {
+            fd: file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // Safety: one valid pollfd
+        match unsafe { libc::poll(&mut fd, 1, POLL_TIMEOUT.as_millis() as libc::c_int) } {
+            -1 => Err(std::io::Error::last_os_error()),
+            0 => Ok(false),
+            _ => Ok(true),
+        }
+    }
 }
 
 impl PluginInputTrait for RemoteScreenPipeGrabberInput {
@@ -45,94 +59,81 @@ impl PluginInputTrait for RemoteScreenPipeGrabberInput {
         // create pipe since android has no API for doing it
         let pipe_path = Path::new(&self.path);
         if pipe_path.exists() {
-            let result = std::fs::remove_file(pipe_path);
-            if result.is_err() {
+            if let Err(err) = std::fs::remove_file(pipe_path) {
                 return plugin_err!(
                     "File '{}' already exists and could not be removed: {}",
                     &self.path,
-                    result.err().unwrap()
+                    err
                 );
             }
         }
 
-        let path: CString = CString::new(self.path.as_bytes()).unwrap();
-        let result = unsafe { mkfifo(path.as_ptr(), 0o644) };
-        if result != 0 {
-            let err = Error::last_os_error();
+        let path = match CString::new(self.path.as_bytes()) {
+            Ok(path) => path,
+            Err(_) => return plugin_err!("Invalid pipe path '{}'", &self.path),
+        };
+        // Safety: valid C string
+        if unsafe { libc::mkfifo(path.as_ptr(), 0o644) } != 0 {
+            let err = std::io::Error::last_os_error();
             return plugin_err!("Failed to create named pipe '{}': {}", &self.path, err);
         }
 
         Ok(())
     }
 
-    fn get(&mut self) -> PluginResult<TraitData> {
+    fn get(&mut self) -> PluginResult<Option<Frame>> {
         if self.file.is_none() {
-            // openeing a pipe for reading blocks until another side opens it for writing
-            let path = Path::new(&self.path);
-            let pipe_file = match File::open(path) {
-                Ok(file) => file,
-                Err(err) => {
-                    return plugin_err!("Error opening file '{}': {}", &self.path, err);
-                }
-            };
-            self.file = Some(pipe_file);
-        }
-
-        let mut file = self.file.as_ref().unwrap();
-
-        // get incoming data size
-        let mut data_in_len: Vec<u8> = vec![0; 4];
-        match file.read_exact(&mut data_in_len) {
-            Ok(_) => (),
-            Err(err) => {
-                return plugin_err!("Error reading file '{}': {}", &self.path, err);
+            // read+write: on Linux the open does not wait for a writer and reads never see EOF
+            match OpenOptions::new().read(true).write(true).open(&self.path) {
+                Ok(file) => self.file = Some(file),
+                Err(err) => return plugin_err!("Error opening file '{}': {}", &self.path, err),
             }
+        }
+        let Some(file) = self.file.as_mut() else {
+            return Ok(None);
         };
 
-        let in_data_size = get_u32!(data_in_len, 0) as usize;
-
-        let mut data_in: Vec<u8> = vec![0; in_data_size];
-        match file.read_exact(&mut data_in) {
-            Ok(_) => (),
-            Err(err) => {
-                return plugin_err!("Error reading file '{}': {}", &self.path, err);
-            }
-        };
-
-        // get width and height
-        let width = get_u16!(data_in, 0);
-        let height = get_u16!(data_in, 2);
-
-        let size = (width * height) as usize;
-        let mut data_out: Vec<RGB> = Vec::with_capacity(size * 3);
-
-        let offset = 4;
-        for i in 0..size {
-            data_out.push(RGB {
-                r: data_in[i * 3 + offset],
-                g: data_in[i * 3 + 1 + offset],
-                b: data_in[i * 3 + 2 + offset],
-            });
+        match Self::wait_readable(file) {
+            Ok(true) => (),
+            Ok(false) => return Ok(None),
+            Err(err) => return plugin_err!("Error waiting for data on '{}': {}", &self.path, err),
         }
 
-        let result = plugin_data!(data_out, {
-            "width" => width,
-            "height" => height,
+        // frame: u32 size, u16 width, u16 height, RGB data
+        let mut size = [0u8; 4];
+        let mut data = Vec::new();
+        let result = file.read_exact(&mut size).and_then(|_| {
+            data.resize(u32::from_be_bytes(size) as usize, 0);
+            file.read_exact(&mut data)
         });
-        Ok(result)
+        if let Err(err) = result {
+            self.file = None;
+            return plugin_err!("Error reading file '{}': {}", &self.path, err);
+        }
+        if data.len() < 4 {
+            return plugin_err!("Error reading file '{}': frame too short", &self.path);
+        }
+
+        let width = u16::from_be_bytes([data[0], data[1]]) as usize;
+        let height = u16::from_be_bytes([data[2], data[3]]) as usize;
+        if data.len() != 4 + width * height * 3 {
+            return plugin_err!(
+                "Error reading file '{}': wrong frame size {}",
+                &self.path,
+                data.len()
+            );
+        }
+
+        let rgb = data[4..]
+            .chunks_exact(3)
+            .map(|c| RGB {
+                r: c[0],
+                g: c[1],
+                b: c[2],
+            })
+            .collect();
+        Ok(Some(Frame::image(rgb, width, height)?))
     }
 }
 
-#[no_mangle]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    RemoteScreenPipeGrabberInput::create(config)
-}
-
-#[no_mangle]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
-
-extern "C" {
-    pub fn mkfifo(pathname: *const c_char, mode: c_ushort) -> c_int;
-}
+export_plugin!(input, NAME, RemoteScreenPipeGrabberInput::create);

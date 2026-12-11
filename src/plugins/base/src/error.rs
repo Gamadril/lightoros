@@ -2,14 +2,12 @@ use std::error::Error;
 
 #[derive(Debug)]
 pub struct PluginError {
-    msg: String
+    msg: String,
 }
 
 impl PluginError {
     pub fn new(msg: String) -> PluginError {
-        PluginError {
-            msg
-        }
+        PluginError { msg }
     }
 }
 
