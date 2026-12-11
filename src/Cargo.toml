@@ -23,6 +23,32 @@ members = [
     "plugins/transform/convert/shift",
     "plugins/transform/convert/reverse",
     "plugins/transform/convert/dim",
+    "plugins/input/grabber/screen/kde",
+]
+# plugins with desktop dependencies are left out, build them with -p
+default-members = [
+    "main",
+    "engine",
+    "jni",
+    "plugins/base",
+    "plugins/input/extra/lua",
+    "plugins/input/grabber/remote/tcp",
+    "plugins/input/grabber/remote/unix",
+    "plugins/input/grabber/remote/pipe",
+    "plugins/input/grabber/screen/framebuffer",
+    "plugins/input/grabber/screen/osx",
+    "plugins/input/grabber/screen/x11",
+    "plugins/input/filesystem/tpm2",
+    "plugins/output/serial/tpm2",
+    "plugins/output/net/udp/tpm2",
+    "plugins/output/filesystem/pipe",
+    "plugins/transform/resize/image",
+    "plugins/transform/crop/image_fixed",
+    "plugins/transform/crop/image_black_border",
+    "plugins/transform/convert/rectangle",
+    "plugins/transform/convert/shift",
+    "plugins/transform/convert/reverse",
+    "plugins/transform/convert/dim",
 ]
 
 [workspace.package]
