@@ -71,7 +71,11 @@ impl PluginTransformTrait for ConvertRectangleTransform {
         }
 
         let start = 1;
-        let end = if self.config.drop_corners { src_width - 1 } else { src_width };
+        let end = if self.config.drop_corners {
+            src_width - 1
+        } else {
+            src_width
+        };
 
         for i in (start..end).rev() {
             let pixel = &rgb_data[src_width * (src_height - 1) + i];
@@ -83,7 +87,11 @@ impl PluginTransformTrait for ConvertRectangleTransform {
         }
 
         let start = 1;
-        let end = if self.config.drop_corners { src_height - 1 } else { src_height };
+        let end = if self.config.drop_corners {
+            src_height - 1
+        } else {
+            src_height
+        };
 
         for i in (start..end).rev() {
             let pixel = &rgb_data[i * src_width];

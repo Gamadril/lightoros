@@ -25,7 +25,10 @@ impl ConvertDimTransform {
         let config = plugin_config_or_return!(config.clone());
 
         if config.brightness > 100 {
-            return plugin_err!("Invalid config value 'brightness': {}. Valid range: [0-100]", config.brightness)
+            return plugin_err!(
+                "Invalid config value 'brightness': {}. Valid range: [0-100]",
+                config.brightness
+            );
         }
 
         let plugin = ConvertDimTransform { config };

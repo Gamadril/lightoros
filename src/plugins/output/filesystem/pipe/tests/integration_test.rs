@@ -50,7 +50,7 @@ fn test_create() {
 fn test_create_with_empty_config() {
     let config = json!({});
     let plugin = call_create(&config);
-    assert!(plugin.is_err());   
+    assert!(plugin.is_err());
 }
 
 #[test]
@@ -77,15 +77,11 @@ fn test_create_with_send() {
     assert!(plugin.is_ok());
     let mut plugin = plugin.unwrap();
     assert!(plugin.init().is_ok());
-    
+
     let size = 10;
     let mut out: Vec<RGB> = Vec::with_capacity(size);
     for _i in 0..size {
-        out.push(RGB {
-            r: 255,
-            g: 0,
-            b: 0,
-        })
+        out.push(RGB { r: 255, g: 0, b: 0 })
     }
     let data = plugin_data!(out, {});
     // send will blocks, create a reader in a separate thread

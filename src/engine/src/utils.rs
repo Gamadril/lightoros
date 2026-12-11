@@ -1,10 +1,9 @@
+use libloading::{Library, Symbol};
 use std::env::current_dir;
 use std::fs;
 use std::path::PathBuf;
-use libloading::{Library, Symbol};
 
 use lightoros_plugin_base::*;
-
 
 pub fn find_plugin_file(name: &str, folder: &str) -> Result<PathBuf, PluginError> {
     // find plugins

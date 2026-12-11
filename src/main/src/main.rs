@@ -48,7 +48,9 @@ fn main() {
     let plugin_folder = exepath.into_os_string().into_string().unwrap().clone();
 
     let mut engine = LightorosEngine::new();
-    engine.start(config_str.clone(), plugin_folder.clone()).unwrap();
+    engine
+        .start(config_str.clone(), plugin_folder.clone())
+        .unwrap();
 
     println!("Will loop");
     loop {
@@ -69,10 +71,11 @@ fn main() {
         if input == "stop" {
             println!("Stopping engine");
             engine.stop().unwrap()
-            
         } else if input == "start" {
             println!("Starting engine");
-            engine.start(config_str.clone(), plugin_folder.clone()).unwrap()
+            engine
+                .start(config_str.clone(), plugin_folder.clone())
+                .unwrap()
         }
     }
 }

@@ -35,7 +35,13 @@ impl RemoteScreenUnixSocketGrabberInput {
 
         let address = match uds::UnixSocketAddr::from_abstract(&config.path) {
             Ok(address) => address,
-            Err(err) => return plugin_err!("Unable to parse path as abstract socket address {}: {}", &config.path, err)
+            Err(err) => {
+                return plugin_err!(
+                    "Unable to parse path as abstract socket address {}: {}",
+                    &config.path,
+                    err
+                );
+            }
         };
 
         let plugin = RemoteScreenUnixSocketGrabberInput {
@@ -106,7 +112,7 @@ impl PluginInputTrait for RemoteScreenUnixSocketGrabberInput {
             let stream = match UnixStream::connect_to_unix_addr(&self.address) {
                 Ok(stream) => stream,
                 Err(err) => {
-                    return plugin_err!("Error connecting to remote grabber server: {}", err)
+                    return plugin_err!("Error connecting to remote grabber server: {}", err);
                 }
             };
             self.stream = Some(stream);

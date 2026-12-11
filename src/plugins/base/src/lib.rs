@@ -211,7 +211,8 @@ macro_rules! print_image {
                 $width as u32,
                 $height as u32,
                 image::ColorType::Rgb8,
-            ).unwrap();
+            )
+            .unwrap();
         }
-    }}
+    }};
 }

@@ -110,7 +110,7 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
             let stream = match TcpStream::connect(self.address) {
                 Ok(stream) => stream,
                 Err(err) => {
-                    return plugin_err!("Error connecting to remote grabber server: {}", err)
+                    return plugin_err!("Error connecting to remote grabber server: {}", err);
                 }
             };
             self.stream = Some(stream);
@@ -150,11 +150,17 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
         let width = get_u16!(read_buffer, 4);
         let height = get_u16!(read_buffer, 6);
 
-        if  width != self.config.width || height != self.config.height {
+        if width != self.config.width || height != self.config.height {
             self.stream = None;
-            return plugin_err!("Remote grabber is not using set resolution. Config: {}x{}, Grabber: {}x{}", self.config.width, self.config.height, width, height);
+            return plugin_err!(
+                "Remote grabber is not using set resolution. Config: {}x{}, Grabber: {}x{}",
+                self.config.width,
+                self.config.height,
+                width,
+                height
+            );
         }
-        
+
         let offset = 8;
         for i in 0..size {
             data_out.push(RGB {

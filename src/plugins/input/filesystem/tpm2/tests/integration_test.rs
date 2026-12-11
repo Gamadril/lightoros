@@ -1,8 +1,8 @@
-use lightoros_plugin_base::*;
-use lightoros_plugin_base::input::CreateInputPluginResult;
-use serde_json::json;
 use dlopen::symbor::Library;
+use lightoros_plugin_base::input::CreateInputPluginResult;
+use lightoros_plugin_base::*;
 use once_cell::sync::Lazy;
+use serde_json::json;
 use std::path::PathBuf;
 
 static LIB_PATH: Lazy<PathBuf> = Lazy::new(test_cdylib::build_current_project);
@@ -18,7 +18,6 @@ fn get_info() -> PluginInfo {
     let info_func = unsafe { lib.symbol::<fn() -> PluginInfo>("info").unwrap() };
     info_func()
 }
-
 
 fn call_create(config: &serde_json::Value) -> CreateInputPluginResult {
     let lib = load_lib();
@@ -82,6 +81,4 @@ fn test_create_with_empty_files_list() {
     let mut plugin = plugin.unwrap();
     assert!(plugin.init().is_ok());
     assert!(plugin.get().is_err());
-
 }
-

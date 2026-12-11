@@ -3,8 +3,7 @@ use lightoros_plugin_base::*;
 
 const NAME: &str = "ConvertReverseTransform";
 
-struct ConvertReverseTransform {
-}
+struct ConvertReverseTransform {}
 
 impl std::fmt::Display for ConvertReverseTransform {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -14,7 +13,7 @@ impl std::fmt::Display for ConvertReverseTransform {
 
 impl ConvertReverseTransform {
     fn create(_config: &serde_json::Value) -> CreateTransformPluginResult {
-        let plugin = ConvertReverseTransform { };
+        let plugin = ConvertReverseTransform {};
         Ok(Box::new(plugin))
     }
 }

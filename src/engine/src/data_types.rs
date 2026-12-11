@@ -36,9 +36,6 @@ pub(crate) struct InputEvent {
 
 impl InputEvent {
     pub fn create(data: Arc<TraitData>, priority: u8) -> InputEvent {
-        InputEvent {
-            data,
-            priority,
-        }
+        InputEvent { data, priority }
     }
 }

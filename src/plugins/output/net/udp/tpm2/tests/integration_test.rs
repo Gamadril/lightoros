@@ -78,25 +78,13 @@ fn test_send_all() {
     let mut out: Vec<RGB> = Vec::with_capacity(size);
 
     for _i in 0..200 {
-        out.push(RGB {
-            r: 255,
-            g: 0,
-            b: 0,
-        })
+        out.push(RGB { r: 255, g: 0, b: 0 })
     }
     for _i in 0..160 {
-        out.push(RGB {
-            r: 0,
-            g: 255,
-            b: 0,
-        })
+        out.push(RGB { r: 0, g: 255, b: 0 })
     }
     for _i in 0..200 {
-        out.push(RGB {
-            r: 0,
-            g: 0,
-            b: 255,
-        })
+        out.push(RGB { r: 0, g: 0, b: 255 })
     }
     for _i in 0..160 {
         out.push(RGB {
@@ -113,11 +101,7 @@ fn test_send_all() {
 
     let mut out: Vec<RGB> = Vec::with_capacity(size);
     for _i in 0..size {
-        out.push(RGB {
-            r: 0,
-            g: 255,
-            b: 0,
-        })
+        out.push(RGB { r: 0, g: 255, b: 0 })
     }
     let data = plugin_data!(out, {});
     plugin.send(&data).unwrap();
@@ -127,13 +111,8 @@ fn test_send_all() {
 
     let mut out: Vec<RGB> = Vec::with_capacity(size);
     for _i in 0..size {
-        out.push(RGB {
-            r: 0,
-            g: 0,
-            b: 255,
-        })
+        out.push(RGB { r: 0, g: 0, b: 255 })
     }
     let data = plugin_data!(out, {});
     plugin.send(&data).unwrap();
 }
-

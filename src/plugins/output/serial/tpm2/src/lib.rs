@@ -3,8 +3,8 @@ use serde::Deserialize;
 use std::io::prelude::*;
 use std::ops::Deref;
 
+use lightoros_plugin_base::output::{CreateOutputPluginResult, PluginOutputTrait};
 use lightoros_plugin_base::*;
-use lightoros_plugin_base::output::{PluginOutputTrait, CreateOutputPluginResult};
 
 const NAME: &str = "SerialOutputTPM2";
 
@@ -42,11 +42,7 @@ impl PluginOutputTrait for SerialTpm2Output {
         let mut serial = match serial::open(&self.config.port) {
             Ok(serial) => serial,
             Err(err) => {
-                return plugin_err!(
-                    "Could not open serial port '{}': {}",
-                    self.config.port,
-                    err
-                )
+                return plugin_err!("Could not open serial port '{}': {}", self.config.port, err);
             }
         };
 

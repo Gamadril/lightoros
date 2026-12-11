@@ -45,7 +45,7 @@ impl OutputPipe {
                     "Error creating output plugin '{}': {}",
                     output_plugin_info.kind,
                     err
-                )
+                );
             }
         };
 
@@ -57,7 +57,7 @@ impl OutputPipe {
                     info.name,
                     name,
                     err
-                )
+                );
             }
         }
 
@@ -111,48 +111,50 @@ impl OutputPipe {
 
         let handle = std::thread::Builder::new()
             .name(pipe_name.clone())
-            .spawn(move || loop {
-                // wait for incoming data from engine thread
-                let data_in: Arc<TraitData> = match channel.recv() {
-                    Ok(data) => data,
-                    Err(error) => {
-                        eprintln!("[{}] Error receiving data: {}", pipe_name, error);
-                        std::thread::sleep(Duration::from_millis(5000));
-                        continue;
-                    }
-                };
-                let mut data_ref: &TraitData = &data_in;
-
-                if data_ref.rgb.is_empty() {
-                    // stop command from the engine
-                    break;
-                }
-
-                let mut data_out: TraitData;
-                // transform data if necessary
-                for transformator in &transformations {
-                    data_out = match transformator.transform(data_ref) {
+            .spawn(move || {
+                loop {
+                    // wait for incoming data from engine thread
+                    let data_in: Arc<TraitData> = match channel.recv() {
                         Ok(data) => data,
-                        Err(err) => {
-                            eprintln!(
-                                "[{}] Failed transforming data in '{}': {}. sleeping",
-                                pipe_name, transformator, err
-                            );
+                        Err(error) => {
+                            eprintln!("[{}] Error receiving data: {}", pipe_name, error);
                             std::thread::sleep(Duration::from_millis(5000));
                             continue;
                         }
                     };
-                    data_ref = &data_out;
-                }
-                let result = output.send(data_ref);
-                if result.is_err() {
-                    eprintln!(
-                        "[{}] Failes sending data to '{}': {}. sleeping",
-                        pipe_name,
-                        output,
-                        result.err().unwrap()
-                    );
-                    std::thread::sleep(Duration::from_millis(5000));
+                    let mut data_ref: &TraitData = &data_in;
+
+                    if data_ref.rgb.is_empty() {
+                        // stop command from the engine
+                        break;
+                    }
+
+                    let mut data_out: TraitData;
+                    // transform data if necessary
+                    for transformator in &transformations {
+                        data_out = match transformator.transform(data_ref) {
+                            Ok(data) => data,
+                            Err(err) => {
+                                eprintln!(
+                                    "[{}] Failed transforming data in '{}': {}. sleeping",
+                                    pipe_name, transformator, err
+                                );
+                                std::thread::sleep(Duration::from_millis(5000));
+                                continue;
+                            }
+                        };
+                        data_ref = &data_out;
+                    }
+                    let result = output.send(data_ref);
+                    if result.is_err() {
+                        eprintln!(
+                            "[{}] Failes sending data to '{}': {}. sleeping",
+                            pipe_name,
+                            output,
+                            result.err().unwrap()
+                        );
+                        std::thread::sleep(Duration::from_millis(5000));
+                    }
                 }
             })
             .unwrap();

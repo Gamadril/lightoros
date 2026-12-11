@@ -1,9 +1,9 @@
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use std::collections::HashMap;
 
 use lightoros_plugin_base::*;
 
@@ -121,13 +121,13 @@ impl LightorosEngine {
                 match engine_receiver.try_recv() {
                     Ok(time_to_wait) => {
                         // got signal to exit
-                        
+
                         // send empty data to output pipe as stop signal
                         for tx_out in output_pipe_sender_list.iter() {
                             let data: TraitData = TraitData {
                                 rgb: Vec::with_capacity(0),
                                 meta: HashMap::new(),
-                            }; 
+                            };
                             tx_out.send(Arc::new(data)).unwrap();
                         }
 
@@ -143,45 +143,46 @@ impl LightorosEngine {
                 }
 
                 // block for a while instead of spinning; timeout bounds the latency of the stop command above
-                let event: InputEvent = match input_pipe_receiver.recv_timeout(Duration::from_millis(50)) {
-                    Ok(event) => {
-                        // got event from one of the input plugins
-                        let priority = event.priority;
-                        if current_priority == 0 {
-                            // use the current plugin's priority as current
-                            current_priority = priority;
-                        } else {
-                            // event is coming from a plugin with same or higher priority
-                            if priority >= current_priority {
-                                // the plugin which sent current event has a higher or same priority. Use it as current
+                let event: InputEvent =
+                    match input_pipe_receiver.recv_timeout(Duration::from_millis(50)) {
+                        Ok(event) => {
+                            // got event from one of the input plugins
+                            let priority = event.priority;
+                            if current_priority == 0 {
+                                // use the current plugin's priority as current
                                 current_priority = priority;
-                                last_event = Instant::now();
                             } else {
-                                // the plugin which sent current event has a lower priority
-                                if last_event.elapsed()
-                                    >= Duration::from_millis(max_input_inactivity_period)
-                                {
+                                // event is coming from a plugin with same or higher priority
+                                if priority >= current_priority {
+                                    // the plugin which sent current event has a higher or same priority. Use it as current
                                     current_priority = priority;
                                     last_event = Instant::now();
                                 } else {
-                                    continue;
+                                    // the plugin which sent current event has a lower priority
+                                    if last_event.elapsed()
+                                        >= Duration::from_millis(max_input_inactivity_period)
+                                    {
+                                        current_priority = priority;
+                                        last_event = Instant::now();
+                                    } else {
+                                        continue;
+                                    }
                                 }
                             }
+                            event
                         }
-                        event
-                    }
-                    Err(RecvTimeoutError::Timeout) => continue,
-                    Err(RecvTimeoutError::Disconnected) => {
-                        eprintln!("Error getting data from input pipe. Disconnected.");
-                        return;
-                    } /*
-                      Err(error) => {
-                          eprintln!("Error getting data from input pipe: {}", error);
-                          continue;
-                          }
-                      };
-                      */
-                };
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => {
+                            eprintln!("Error getting data from input pipe. Disconnected.");
+                            return;
+                        } /*
+                          Err(error) => {
+                              eprintln!("Error getting data from input pipe: {}", error);
+                              continue;
+                              }
+                          };
+                          */
+                    };
 
                 for tx_out in output_pipe_sender_list.iter() {
                     tx_out.send(Arc::clone(&event.data)).unwrap();

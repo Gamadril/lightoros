@@ -1,12 +1,12 @@
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::thread;
 use std::time::Duration;
-use std::collections::HashMap;
 
+use lightoros_plugin_base::input::{CreateInputPluginResult, PluginInputTrait};
 use lightoros_plugin_base::*;
-use lightoros_plugin_base::input::{PluginInputTrait, CreateInputPluginResult};
 
 use serde::Deserialize;
 
@@ -23,7 +23,7 @@ struct Config {
 struct FilesystemInput {
     config: Config,
     frame_offset: usize,
-    file_index: usize
+    file_index: usize,
 }
 
 impl FilesystemInput {
@@ -77,7 +77,10 @@ impl PluginInputTrait for FilesystemInput {
 
         let mut index = self.frame_offset;
         if data_in[index] != 0xC9 || data_in[index + 1] != 0xDA {
-            return plugin_err!("Error: '{}' is not a tpm2 file - start marker missing.", current_file);
+            return plugin_err!(
+                "Error: '{}' is not a tpm2 file - start marker missing.",
+                current_file
+            );
         }
 
         let size: u16 = (data_in[index + 2] as u16) << 8 | data_in[index + 3] as u16;
@@ -93,7 +96,10 @@ impl PluginInputTrait for FilesystemInput {
         }
 
         if data_in[index] != 0x36 {
-            return plugin_err!("Error: '{}' is not a tpm2 file - frame end marker missing.", current_file);
+            return plugin_err!(
+                "Error: '{}' is not a tpm2 file - frame end marker missing.",
+                current_file
+            );
         }
 
         index += 1;
@@ -109,7 +115,7 @@ impl PluginInputTrait for FilesystemInput {
         let result: TraitData = TraitData {
             rgb: data_out,
             meta: HashMap::new(),
-        }; 
+        };
         Ok(result)
     }
 }

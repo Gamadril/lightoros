@@ -98,7 +98,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
                 ZPixmap,
             )
         };
-        
+
         let image = {
             if ximage.is_null() {
                 return plugin_err!("Error getting image.");
@@ -120,7 +120,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
             }
         }
 
-        unsafe { 
+        unsafe {
             XDestroyImage(ximage);
             XCloseDisplay(display);
         }

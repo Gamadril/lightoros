@@ -1,8 +1,8 @@
 #![cfg(target_os = "android")]
 #![allow(non_snake_case)]
 
-use jni::objects::{JObject, JString};
 use jni::JNIEnv;
+use jni::objects::{JObject, JString};
 use std::sync::MutexGuard;
 
 use lightoros_engine::*;
@@ -51,7 +51,6 @@ pub unsafe extern "system" fn Java_de_gamadril_lightoros_MainActivity_startEngin
     debug!("----------- CONFIG: {} ------------", config);
     debug!("----------- PLUGINS_DIR: {} ------------", plugins_dir);
 
-    
     let result = engine.start(config, plugins_dir);
 
     if let Err(e) = result {

@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::fs::File;
-use std::io::prelude::*;
 use std::io::Error;
+use std::io::prelude::*;
 use std::os::raw::{c_char, c_int, c_ushort};
 use std::path::Path;
 

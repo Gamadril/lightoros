@@ -1,8 +1,8 @@
-use lightoros_plugin_base::*;
-use lightoros_plugin_base::output::CreateOutputPluginResult;
-use serde_json::json;
 use dlopen::symbor::Library;
+use lightoros_plugin_base::output::CreateOutputPluginResult;
+use lightoros_plugin_base::*;
 use once_cell::sync::Lazy;
+use serde_json::json;
 use std::path::PathBuf;
 
 //const PORT: &str = "/dev/tty.usbmodem14101";
@@ -20,7 +20,6 @@ fn get_info() -> PluginInfo {
     let info_func = unsafe { lib.symbol::<fn() -> PluginInfo>("info").unwrap() };
     info_func()
 }
-
 
 fn call_create(config: &serde_json::Value) -> CreateOutputPluginResult {
     let lib = load_lib();

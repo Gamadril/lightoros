@@ -83,7 +83,7 @@ impl InputPipe {
                                 "Error creating transform plugin '{}': {}",
                                 transform_plugin_info.kind,
                                 err
-                            )
+                            );
                         }
                     };
                 transformations.push(transform_plugin);

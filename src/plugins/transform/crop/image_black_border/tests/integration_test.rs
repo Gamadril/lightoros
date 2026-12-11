@@ -1,6 +1,6 @@
 use dlopen::symbor::Library;
-use lightoros_plugin_base::*;
 use lightoros_plugin_base::transform::CreateTransformPluginResult;
+use lightoros_plugin_base::*;
 use once_cell::sync::Lazy;
 use serde_json::json;
 use std::path::PathBuf;
@@ -131,7 +131,7 @@ fn test_detect_borders_on_test_image() {
         "width" => dimensions.0,
         "height" => dimensions.1,
     });
-    
+
     let result = plugin.transform(&data);
     assert!(result.is_ok());
     let result = result.unwrap();
@@ -157,5 +157,6 @@ fn test_detect_borders_on_test_image() {
         width_output as u32,
         height_output as u32,
         image::ColorType::Rgb8,
-    ).unwrap();
+    )
+    .unwrap();
 }
