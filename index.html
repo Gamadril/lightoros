@@ -464,6 +464,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <ul class="sectlevel4">
 <li><a href="#_framebuffer_grabber">Framebuffer Grabber</a></li>
 <li><a href="#_x11_grabber">X11 Grabber</a></li>
+<li><a href="#_kde_screen_grabber">KDE Screen Grabber</a></li>
 <li><a href="#_macos_screen_grabber">macOS Screen Grabber</a></li>
 <li><a href="#_remote_tcp_grabber">Remote TCP Grabber</a></li>
 <li><a href="#_remote_named_pipe_grabber">Remote Named Pipe Grabber</a></li>
@@ -694,6 +695,57 @@ The <code>delay_frame</code> parameter configures the time in milliseconds to wa
 Too small values directly increase the CPU usage.</p>
 </dd>
 </dl>
+</div>
+</div>
+<div class="sect4">
+<h5 id="_kde_screen_grabber">KDE Screen Grabber</h5>
+<div class="dlist">
+<dl>
+<dt class="hdlist1">Kind</dt>
+<dd>
+<p><code>KdeScreenGrabberInput</code></p>
+</dd>
+<dt class="hdlist1">Config</dt>
+</dl>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code>{
+    monitor: integer (optional, default 0),
+    delay_frame: integer
+}</code></pre>
+</div>
+</div>
+<div class="dlist">
+<dl>
+<dt class="hdlist1">Description</dt>
+<dd>
+<p>Gets its screen data from KDE Plasma on Wayland using the KWin screencast protocol and PipeWire.
+<code>monitor</code> selects the monitor by index, ordered from left to right, then top to bottom.
+The available monitors are listed in the log (debug builds) and in the error message of an invalid index.
+The <code>delay_frame</code> parameter configures the minimum time in milliseconds between two frames.
+KWin only sends a new frame when the screen content changes.
+The full resolution is captured, use a resize transformation to reduce the data early in the pipe.</p>
+</dd>
+</dl>
+</div>
+<div class="paragraph">
+<p>KWin offers the screencast protocol only to programs it knows.
+Install a <code>.desktop</code> file, e.g. <code>~/.local/share/applications/lightoros.desktop</code>, with the absolute path of <code>lightoros_main</code> and run <code>kbuildsycoca6</code>:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code>[Desktop Entry]
+Type=Application
+Name=Lightoros
+Exec=/path/to/lightoros_main
+NoDisplay=true
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The engine must run in the user&#8217;s desktop session.
+Building the plugin requires the PipeWire development files (<code>libpipewire-0.3-dev</code>) and clang.</p>
 </div>
 </div>
 <div class="sect4">
@@ -1498,7 +1550,7 @@ It might be used by the grabber to show the user the name of the connected engin
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-11 14:08:57 UTC
+Last updated 2026-12-11 14:49:55 UTC
 </div>
 </div>
 </body>
