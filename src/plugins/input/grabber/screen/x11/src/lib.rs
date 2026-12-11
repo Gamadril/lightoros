@@ -135,12 +135,12 @@ impl PluginInputTrait for X11ScreenGrabberInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     X11ScreenGrabberInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }
@@ -265,7 +265,7 @@ struct struct_funcs {
 }
 
 #[link(name = "X11")]
-extern "C" {
+unsafe extern "C" {
     fn XAllPlanes() -> c_ulong;
     fn XOpenDisplay(display_name: *const c_char) -> *mut Display;
     fn XGetPixel(image: *mut XImage, x: c_int, y: c_int) -> c_ulong;

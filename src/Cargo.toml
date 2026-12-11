@@ -1,8 +1,10 @@
 [workspace]
+resolver = "3"
 members = [
     "main",
     "engine",
     "jni",
+    "plugins/base",
     "plugins/input/extra/lua",
     "plugins/input/grabber/remote/tcp",
     "plugins/input/grabber/remote/unix",
@@ -22,3 +24,17 @@ members = [
     "plugins/transform/convert/reverse",
     "plugins/transform/convert/dim",
 ]
+
+[workspace.package]
+version = "0.1.0"
+authors = ["Gamadril <gamadril.dev@gmail.com>"]
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+lightoros_plugin_base = { path = "plugins/base" }
+lightoros_engine = { path = "engine" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+libloading = "0.9"
+test-cdylib = "1.1"

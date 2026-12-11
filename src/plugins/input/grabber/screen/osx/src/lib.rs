@@ -125,25 +125,25 @@ impl PluginInputTrait for OsxScreenGrabberInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     OsxScreenGrabberInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
-extern "C" {
+unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
     fn CFDataGetBytePtr(theData: CFDataRef) -> *const u8;
     fn CFDataGetLength(theData: CFDataRef) -> i64;
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
+unsafe extern "C" {
     fn CGDisplayCreateImage(displayID: CGDirectDisplayID) -> CGImageRef;
     fn CGMainDisplayID() -> u32;
     fn CGGetActiveDisplayList(

@@ -31,7 +31,7 @@ pub fn find_plugin_file(name: &str, folder: &str) -> Result<PathBuf, PluginError
             let mut libfile_path = current_dir().unwrap();
             libfile_path.push(full_path.path());
 
-            let lib = Library::new(libfile_path.as_path()).unwrap();
+            let lib = unsafe { Library::new(libfile_path.as_path()) }.unwrap();
             let get_info: Symbol<fn() -> PluginInfo> = match unsafe { lib.get(b"info") } {
                 Ok(info) => info,
                 Err(_) => continue,
@@ -48,7 +48,7 @@ pub fn find_plugin_file(name: &str, folder: &str) -> Result<PathBuf, PluginError
 
 pub fn get_plugin(name: &str, plugins_folder: &str) -> Result<Library, PluginError> {
     let path = find_plugin_file(name, plugins_folder)?;
-    Ok(Library::new(path).unwrap())
+    Ok(unsafe { Library::new(path) }.unwrap())
 }
 
 #[macro_export]

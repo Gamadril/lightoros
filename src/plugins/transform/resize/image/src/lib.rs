@@ -67,12 +67,12 @@ impl PluginTransformTrait for ResizeImageTransform {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
     ResizeImageTransform::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Transform)
 }

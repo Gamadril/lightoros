@@ -120,12 +120,12 @@ impl PluginInputTrait for FilesystemInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     FilesystemInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }

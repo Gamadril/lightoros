@@ -1,12 +1,12 @@
 [package]
 name = "lightoros_engine"
-version = "0.1.0"
-authors = ["Gamadril <gamadril.dev@gmail.com>"]
-publish = false
-edition = "2018"
+version.workspace = true
+authors.workspace = true
+publish.workspace = true
+edition.workspace = true
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-libloading = "~0.5.0"
-lightoros_plugin_base = { path = "../plugins/base", features = ["input","output","transform"] }
+serde.workspace = true
+serde_json.workspace = true
+libloading.workspace = true
+lightoros_plugin_base = { workspace = true, features = ["input","output","transform"] }

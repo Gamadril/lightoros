@@ -123,16 +123,16 @@ impl PluginInputTrait for RemoteScreenPipeGrabberInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     RemoteScreenPipeGrabberInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }
 
-extern "C" {
+unsafe extern "C" {
     pub fn mkfifo(pathname: *const c_char, mode: c_ushort) -> c_int;
 }

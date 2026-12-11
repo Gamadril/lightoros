@@ -1,61 +1,68 @@
 #![cfg(target_os = "android")]
 #![allow(non_snake_case)]
 
-use jni::JNIEnv;
+//! JNI bridge for the Android app (`de.gamadril.lightoros.MainActivity`).
+//! The engine instance is stored in the Java field `long enginePtr`.
+
+use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JObject, JString};
-use std::sync::MutexGuard;
+use jni::{EnvUnowned, jni_str};
 
 use lightoros_engine::*;
 
 use log::*;
 
-#[no_mangle]
-pub unsafe extern "system" fn Java_de_gamadril_lightoros_MainActivity_createEngine(
-    env: JNIEnv,
-    obj: JObject,
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_gamadril_lightoros_MainActivity_createEngine<'local>(
+    mut env: EnvUnowned<'local>,
+    obj: JObject<'local>,
 ) {
-    //android_logger::init_once(Config::default().with_min_level(Level::Debug));
-
+    android_logger::init_once(android_logger::Config::default().with_max_level(LevelFilter::Debug));
     debug!("----------- CREATE ------------");
-    let engine = LightorosEngine::new();
-    env.set_rust_field(obj, "enginePtr", engine).unwrap();
+    env.with_env(|env| -> jni::errors::Result<()> {
+        // Safety: enginePtr is a `long` field reserved for this native object
+        unsafe { env.set_rust_field(&obj, jni_str!("enginePtr"), LightorosEngine::new()) }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-pub unsafe extern "system" fn Java_de_gamadril_lightoros_MainActivity_destroyEngine(
-    env: JNIEnv,
-    obj: JObject,
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_gamadril_lightoros_MainActivity_destroyEngine<'local>(
+    mut env: EnvUnowned<'local>,
+    obj: JObject<'local>,
 ) {
     debug!("----------- DESTROY ------------");
-    let _: jni::errors::Result<LightorosEngine> = env.take_rust_field(obj, "enginePtr");
+    env.with_env(|env| -> jni::errors::Result<()> {
+        // Safety: enginePtr was set by createEngine with a LightorosEngine
+        let engine: LightorosEngine = unsafe { env.take_rust_field(&obj, jni_str!("enginePtr"))? };
+        drop(engine);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn Java_de_gamadril_lightoros_MainActivity_startEngine(
-    env: JNIEnv,
-    obj: JObject,
-    config: JString,
-    plugins_dir: JString,
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_gamadril_lightoros_MainActivity_startEngine<'local>(
+    mut env: EnvUnowned<'local>,
+    obj: JObject<'local>,
+    config: JString<'local>,
+    plugins_dir: JString<'local>,
 ) {
-    let config: String = env
-        .get_string(config)
-        .expect("Couldn't get config string")
-        .into();
-    let plugins_dir: String = env
-        .get_string(plugins_dir)
-        .expect("Couldn't get plugins dir")
-        .into();
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let config: String = config.mutf8_chars(env)?.into();
+        let plugins_dir: String = plugins_dir.mutf8_chars(env)?.into();
 
-    debug!("----------- START ------------");
-    let mut engine: MutexGuard<LightorosEngine> = env.get_rust_field(obj, "enginePtr").unwrap();
+        debug!("----------- START ------------");
+        debug!("----------- PLUGINS_DIR: {} ------------", plugins_dir);
 
-    debug!("----------- CONFIG: {} ------------", config);
-    debug!("----------- PLUGINS_DIR: {} ------------", plugins_dir);
-
-    let result = engine.start(config, plugins_dir);
-
-    if let Err(e) = result {
-        error!("ERROR: {}", e);
-    } else {
-        debug!("INIT DONE!");
-    }
+        // Safety: enginePtr was set by createEngine with a LightorosEngine
+        let mut engine =
+            unsafe { env.get_rust_field::<_, _, LightorosEngine>(&obj, jni_str!("enginePtr"))? };
+        match engine.start(config, plugins_dir) {
+            Ok(()) => debug!("INIT DONE!"),
+            Err(e) => error!("ERROR: {}", e),
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }

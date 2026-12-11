@@ -4,7 +4,8 @@ Config::
 [source]
 --
 {
-    port: string
+    port: string,
+    baud_rate: number (optional, default 115200)
 }
 --
 Description::

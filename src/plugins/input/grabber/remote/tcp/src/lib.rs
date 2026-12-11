@@ -178,12 +178,12 @@ impl PluginInputTrait for RemoteScreenTcpGrabberInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     RemoteScreenTcpGrabberInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }

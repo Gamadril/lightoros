@@ -147,12 +147,12 @@ impl PluginInputTrait for FramebufferScreenGrabberInput {
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
     FramebufferScreenGrabberInput::create(config)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub fn info() -> PluginInfo {
     plugin_info!(1, NAME, PluginKind::Input)
 }
@@ -220,7 +220,7 @@ pub struct fb_var_screeninfo {
     pub reserved: [u32; 4], /* Reserved for future compatibility */
 }
 
-extern "C" {
+unsafe extern "C" {
     pub fn close(fd: i32) -> i32;
     pub fn ioctl(fd: i32, req: u64, ...) -> i32;
     pub fn mmap(
