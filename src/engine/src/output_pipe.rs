@@ -1,96 +1,69 @@
-use libloading::{Library, Symbol};
 use lightoros_plugin_base::output::PluginOutputTrait;
 use lightoros_plugin_base::transform::PluginTransformTrait;
 use std::thread::JoinHandle;
 
-use super::utils::*;
+use super::registry::*;
 use super::*;
 
 pub(crate) struct OutputPipe {
     description: OutputPipeDescription,
     channel: Option<Receiver<Arc<Frame>>>,
-    _libs: Vec<Library>,
-    output: Option<Box<dyn PluginOutputTrait>>,
-    transformations: Option<Vec<Box<dyn PluginTransformTrait>>>,
+    output: Option<Plugin<dyn PluginOutputTrait>>,
+    transformations: Option<Vec<Plugin<dyn PluginTransformTrait>>>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl OutputPipe {
+    /// Last member is the output plugin, the ones before are transformations.
     pub fn create(
         description: OutputPipeDescription,
         channel: Receiver<Arc<Frame>>,
-        plugins_folder: &str,
+        registry: &Registry,
     ) -> Result<OutputPipe, PluginError> {
         let name = &description.name;
-        let mut libs: Vec<Library> = Vec::new();
-
-        let output_plugin_info = match description.members.last() {
-            Some(member) => member,
-            None => return plugin_err!("Pipe {} is empty.", name),
+        let Some((output_member, transform_members)) = description.members.split_last() else {
+            return plugin_err!("Pipe '{}' is empty.", name);
         };
-        let output_plugin_library = get_plugin(&output_plugin_info.kind, plugins_folder)?;
-        let get_info: Symbol<fn() -> PluginInfo> =
-            unsafe { output_plugin_library.get(b"info").unwrap() };
-        let info = get_info();
-        if info.kind != PluginKind::Output {
-            return plugin_err!("Last member of a pipe ({}) must be an output plugin.", name);
-        }
 
-        libs.push(output_plugin_library); // prevent deallocation
-        let lib = libs.last().unwrap();
-        let mut output_plugin = match create_output_plugin!(lib, &output_plugin_info.config) {
+        let mut output = match registry.create_output(&output_member.kind, &output_member.config) {
             Ok(plugin) => plugin,
             Err(err) => {
                 return plugin_err!(
-                    "Error creating output plugin '{}': {}",
-                    output_plugin_info.kind,
+                    "Pipe '{}': error creating output plugin '{}': {}",
+                    name,
+                    output_member.kind,
                     err
                 );
             }
         };
-
-        match output_plugin.init() {
-            Ok(_) => (),
-            Err(err) => {
-                return plugin_err!(
-                    "Failed to initialize output plugin '{}' for pipe '{}': {}",
-                    info.name,
-                    name,
-                    err
-                );
-            }
+        if let Err(err) = output.init() {
+            return plugin_err!(
+                "Pipe '{}': failed to initialize output plugin '{}': {}",
+                name,
+                output_member.kind,
+                err
+            );
         }
 
         let mut transformations = Vec::new();
-
-        if description.members.len() > 1 {
-            for i in 0..description.members.len() - 1 {
-                let transform_plugin_info = &description.members[i];
-                let transform_plugin_library =
-                    get_plugin(&transform_plugin_info.kind, plugins_folder)?;
-                libs.push(transform_plugin_library); // prevent deallocation
-                let lib = libs.last().unwrap();
-                let transform_plugin =
-                    match create_transform_plugin!(lib, &transform_plugin_info.config) {
-                        Ok(plugin) => plugin,
-                        Err(err) => {
-                            return plugin_err!(
-                                "Error creating transform plugin '{}': {}",
-                                transform_plugin_info.kind,
-                                err
-                            );
-                        }
-                    };
-                //pipe.transformations.push(transform_plugin);
-                transformations.push(transform_plugin);
+        for member in transform_members {
+            match registry.create_transform(&member.kind, &member.config) {
+                Ok(plugin) => transformations.push(plugin),
+                Err(err) => {
+                    return plugin_err!(
+                        "Pipe '{}': error creating transform plugin '{}': {}",
+                        name,
+                        member.kind,
+                        err
+                    );
+                }
             }
         }
 
         Ok(OutputPipe {
             description,
             channel: Some(channel),
-            _libs: libs,
-            output: Some(output_plugin),
+            output: Some(output),
             transformations: Some(transformations),
             handle: None,
         })

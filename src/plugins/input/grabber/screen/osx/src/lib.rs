@@ -122,15 +122,7 @@ impl PluginInputTrait for OsxScreenGrabberInput {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    OsxScreenGrabberInput::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, OsxScreenGrabberInput::create);
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {

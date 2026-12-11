@@ -1,4 +1,3 @@
-use libloading::{Library, Symbol};
 use lightoros_plugin_base::input::PluginInputTrait;
 use lightoros_plugin_base::transform::PluginTransformTrait;
 use std::sync::atomic::AtomicBool;
@@ -6,95 +5,69 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
-use super::utils::*;
+use super::registry::*;
 use super::*;
 
 pub(crate) struct InputPipe {
     description: InputPipeDescription,
     channel: Option<Sender<InputEvent>>,
-    _libs: Vec<Library>,
-    input: Option<Box<dyn PluginInputTrait>>,
-    transformations: Option<Vec<Box<dyn PluginTransformTrait>>>,
+    input: Option<Plugin<dyn PluginInputTrait>>,
+    transformations: Option<Vec<Plugin<dyn PluginTransformTrait>>>,
     should_stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl InputPipe {
+    /// First member is the input plugin, the following ones are transformations.
     pub fn create(
         description: InputPipeDescription,
         channel: Sender<InputEvent>,
-        plugins_folder: &str,
+        registry: &Registry,
     ) -> Result<InputPipe, PluginError> {
         let name = &description.name;
-        let mut libs: Vec<Library> = Vec::new();
-
-        let input_plugin_info = match description.members.first() {
-            Some(member) => member,
-            None => return plugin_err!("Pipe {} is empty.", name),
+        let Some((input_member, transform_members)) = description.members.split_first() else {
+            return plugin_err!("Pipe '{}' is empty.", name);
         };
 
-        let input_plugin_library = get_plugin(&input_plugin_info.kind, plugins_folder)?;
-        let get_info: Symbol<fn() -> PluginInfo> =
-            unsafe { input_plugin_library.get(b"info").unwrap() };
-        let info = get_info();
-        if info.kind != PluginKind::Input {
-            return plugin_err!("First member of a pipe ({}) must be an input plugin.", name);
-        }
-
-        libs.push(input_plugin_library); // prevent deallocation
-        let lib = libs.last().unwrap();
-        let mut input_plugin = match create_input_plugin!(lib, &input_plugin_info.config) {
+        let mut input = match registry.create_input(&input_member.kind, &input_member.config) {
             Ok(plugin) => plugin,
             Err(err) => {
                 return plugin_err!(
-                    "Error creating input plugin '{}': {}",
-                    input_plugin_info.kind,
+                    "Pipe '{}': error creating input plugin '{}': {}",
+                    name,
+                    input_member.kind,
                     err
                 );
             }
         };
-
-        match input_plugin.init() {
-            Ok(_) => (),
-            Err(err) => {
-                return plugin_err!(
-                    "Failed to initialize input plugin '{}' for pipe '{}': {}",
-                    info.name,
-                    name,
-                    err
-                );
-            }
+        if let Err(err) = input.init() {
+            return plugin_err!(
+                "Pipe '{}': failed to initialize input plugin '{}': {}",
+                name,
+                input_member.kind,
+                err
+            );
         }
 
         let mut transformations = Vec::new();
-
-        if description.members.len() > 1 {
-            for i in 1..description.members.len() {
-                let transform_plugin_info = &description.members[i];
-                let transform_plugin_library =
-                    get_plugin(&transform_plugin_info.kind, plugins_folder)?;
-                libs.push(transform_plugin_library); // prevent deallocation
-                let lib = libs.last().unwrap();
-                let transform_plugin =
-                    match create_transform_plugin!(lib, &transform_plugin_info.config) {
-                        Ok(plugin) => plugin,
-                        Err(err) => {
-                            return plugin_err!(
-                                "Error creating transform plugin '{}': {}",
-                                transform_plugin_info.kind,
-                                err
-                            );
-                        }
-                    };
-                transformations.push(transform_plugin);
+        for member in transform_members {
+            match registry.create_transform(&member.kind, &member.config) {
+                Ok(plugin) => transformations.push(plugin),
+                Err(err) => {
+                    return plugin_err!(
+                        "Pipe '{}': error creating transform plugin '{}': {}",
+                        name,
+                        member.kind,
+                        err
+                    );
+                }
             }
         }
 
         Ok(InputPipe {
             description,
             channel: Some(channel),
-            _libs: libs,
-            input: Some(input_plugin),
+            input: Some(input),
             transformations: Some(transformations),
             should_stop: Arc::new(AtomicBool::new(false)),
             handle: None,

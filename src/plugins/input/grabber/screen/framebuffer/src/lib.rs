@@ -144,15 +144,7 @@ impl PluginInputTrait for FramebufferScreenGrabberInput {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    FramebufferScreenGrabberInput::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, FramebufferScreenGrabberInput::create);
 
 #[repr(C)]
 #[derive(Clone, Default, Debug)]

@@ -152,12 +152,4 @@ impl PluginInputTrait for RemoteScreenUnixSocketGrabberInput {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    RemoteScreenUnixSocketGrabberInput::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, RemoteScreenUnixSocketGrabberInput::create);

@@ -1,4 +1,3 @@
-
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -15,7 +14,7 @@ use output_pipe::*;
 mod data_types;
 mod input_pipe;
 mod output_pipe;
-mod utils;
+mod registry;
 
 pub struct LightorosEngine {
     //max_input_inactivity_period: u64,
@@ -80,6 +79,8 @@ impl LightorosEngine {
         };
         let max_input_inactivity_period = config.max_input_inactivity_period;
 
+        let registry = registry::Registry::scan(&plugins_path)?;
+
         let (input_pipe_sender, input_pipe_receiver) = mpsc::channel();
         let mut output_pipe_sender_list = Vec::new();
         //let mut priorities_map: HashMap<ThreadId, u8> = HashMap::new();
@@ -87,11 +88,8 @@ impl LightorosEngine {
         // iterate over input pipes
         for input_pipe_description in config.input {
             // create an input pipe which contains one input plugin and optional several transformation plugins
-            let mut input_pipe = InputPipe::create(
-                input_pipe_description,
-                input_pipe_sender.clone(),
-                &plugins_path,
-            )?;
+            let mut input_pipe =
+                InputPipe::create(input_pipe_description, input_pipe_sender.clone(), &registry)?;
             input_pipe.start()?;
             self.input_pipes.push(input_pipe);
         }
@@ -103,7 +101,7 @@ impl LightorosEngine {
 
             // create an output pipe which contains one output plugin and optional several transformation plugins
             let mut output_pipe =
-                OutputPipe::create(output_pipe_description, rx_output, &plugins_path)?;
+                OutputPipe::create(output_pipe_description, rx_output, &registry)?;
             output_pipe.start()?;
             self.output_pipes.push(output_pipe);
         }

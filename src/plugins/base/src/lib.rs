@@ -4,7 +4,7 @@ use std::fmt::Formatter;
 pub use self::error::PluginError;
 mod error;
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone, Copy, Debug)]
 pub enum PluginKind {
     Input,
     Output,
@@ -12,6 +12,10 @@ pub enum PluginKind {
 }
 
 pub type PluginResult<T> = Result<T, PluginError>;
+
+/// Bumped on every incompatible change of the plugin interface.
+/// Exported by each plugin as `LIGHTOROS_API_VERSION` and checked before any plugin code is called.
+pub const API_VERSION: u32 = 2;
 
 #[cfg(feature = "input")]
 pub mod input {
@@ -72,7 +76,11 @@ impl Frame {
     /// LED strip frame (height 1).
     pub fn strip(rgb: Vec<RGB>) -> Frame {
         let width = rgb.len();
-        Frame { rgb, width, height: 1 }
+        Frame {
+            rgb,
+            width,
+            height: 1,
+        }
     }
 
     pub fn rgb(&self) -> &[RGB] {
@@ -89,7 +97,7 @@ impl Frame {
 }
 
 pub struct PluginInfo {
-    pub api_version: u8,
+    pub api_version: u32,
     pub name: &'static str,
     pub kind: PluginKind,
     pub filename: &'static str,
@@ -168,14 +176,37 @@ macro_rules! plugin_err {
     }
 }
 
+/// Exports the symbols the engine looks up: `LIGHTOROS_API_VERSION`, `info` and `create`.
+///
+/// `export_plugin!(input, NAME, MyPlugin::create);` (kinds: input, output, transform)
 #[macro_export]
-macro_rules! plugin_info {
-    ($api: expr, $name: expr, $kind: expr) => {
-        PluginInfo {
-            api_version: $api,
-            name: $name,
-            kind: $kind,
-            filename: env!("CARGO_PKG_NAME"),
+macro_rules! export_plugin {
+    (input, $name:expr, $create:path) => {
+        $crate::export_plugin!(@ $name, $crate::PluginKind::Input, $create, $crate::input::CreateInputPluginResult);
+    };
+    (output, $name:expr, $create:path) => {
+        $crate::export_plugin!(@ $name, $crate::PluginKind::Output, $create, $crate::output::CreateOutputPluginResult);
+    };
+    (transform, $name:expr, $create:path) => {
+        $crate::export_plugin!(@ $name, $crate::PluginKind::Transform, $create, $crate::transform::CreateTransformPluginResult);
+    };
+    (@ $name:expr, $kind:expr, $create:path, $result:ty) => {
+        #[unsafe(no_mangle)]
+        pub static LIGHTOROS_API_VERSION: u32 = $crate::API_VERSION;
+
+        #[unsafe(no_mangle)]
+        pub fn info() -> $crate::PluginInfo {
+            $crate::PluginInfo {
+                api_version: $crate::API_VERSION,
+                name: $name,
+                kind: $kind,
+                filename: env!("CARGO_PKG_NAME"),
+            }
+        }
+
+        #[unsafe(no_mangle)]
+        pub fn create(config: &serde_json::Value) -> $result {
+            $create(config)
         }
     };
 }

@@ -39,12 +39,4 @@ impl PluginTransformTrait for ConvertReverseTransform {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    ConvertReverseTransform::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, ConvertReverseTransform::create);

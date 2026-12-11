@@ -60,12 +60,4 @@ impl PluginTransformTrait for CropImageFixedTransform {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateTransformPluginResult {
-    CropImageFixedTransform::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Transform)
-}
+export_plugin!(transform, NAME, CropImageFixedTransform::create);

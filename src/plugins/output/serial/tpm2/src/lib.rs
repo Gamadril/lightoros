@@ -93,12 +93,4 @@ impl PluginOutputTrait for SerialTpm2Output {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateOutputPluginResult {
-    SerialTpm2Output::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Output)
-}
+export_plugin!(output, NAME, SerialTpm2Output::create);

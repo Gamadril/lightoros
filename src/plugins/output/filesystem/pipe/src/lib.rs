@@ -126,15 +126,7 @@ impl PluginOutputTrait for FilesystemPipeOutput {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateOutputPluginResult {
-    FilesystemPipeOutput::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Output)
-}
+export_plugin!(output, NAME, FilesystemPipeOutput::create);
 
 unsafe extern "C" {
     pub fn mkfifo(pathname: *const c_char, mode: c_ushort) -> c_int;

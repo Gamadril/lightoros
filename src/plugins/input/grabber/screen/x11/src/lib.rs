@@ -132,15 +132,7 @@ impl PluginInputTrait for X11ScreenGrabberInput {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateInputPluginResult {
-    X11ScreenGrabberInput::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Input)
-}
+export_plugin!(input, NAME, X11ScreenGrabberInput::create);
 
 #[allow(non_upper_case_globals)]
 static ZPixmap: c_int = 2;

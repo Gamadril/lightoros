@@ -130,12 +130,4 @@ impl PluginOutputTrait for NetUdpTpm2Output {
     }
 }
 
-#[unsafe(no_mangle)]
-pub fn create(config: &serde_json::Value) -> CreateOutputPluginResult {
-    NetUdpTpm2Output::create(config)
-}
-
-#[unsafe(no_mangle)]
-pub fn info() -> PluginInfo {
-    plugin_info!(1, NAME, PluginKind::Output)
-}
+export_plugin!(output, NAME, NetUdpTpm2Output::create);

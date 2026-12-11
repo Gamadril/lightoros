@@ -33,7 +33,7 @@ fn test_get_info() {
     let plugin_info = get_info();
     assert_eq!(plugin_info.name, "NetUdpOutputTPM2");
     assert!(plugin_info.kind == lightoros_plugin_base::PluginKind::Output);
-    assert_eq!(plugin_info.api_version, 1);
+    assert_eq!(plugin_info.api_version, lightoros_plugin_base::API_VERSION);
     assert_eq!(plugin_info.filename, "lightoros_output_net_udp_tpm2");
 }
 
